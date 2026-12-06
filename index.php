@@ -13,7 +13,7 @@
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                     },
                     colors: {
                         royal: {
@@ -66,8 +66,21 @@
                     </button>
                 </div>
 
-                <!-- Navigasi Multi-Tab SPA -->
+                <!-- Navigasi Halaman Operasional Booking Kamar -->
                 <div class="mt-5">
+                    <p class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-[#475569]">Operasional ERP</p>
+                    <a href="booking_erp.php" id="nav-link-booking-erp"
+                        class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-between gap-2 shadow-sm transition-colors">
+                        <span class="inline-flex items-center gap-2.5 truncate">
+                            <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                            <span class="truncate">Booking Kamar (CRUD)</span>
+                        </span>
+                        <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                    </a>
+                </div>
+
+                <!-- Navigasi Multi-Tab SPA -->
+                <div class="mt-6">
                     <p class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-[#475569]">Analitik BI</p>
                     <nav aria-label="Menu modul BI" class="space-y-1.5" role="tablist">
                         <button type="button" role="tab" id="nav-tab-overview" data-tab="overview" aria-selected="true"
@@ -132,8 +145,13 @@
                         </div>
                     </div>
                 </div>
+                <a href="booking_erp.php"
+                    class="mt-3 w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/15 border border-white/25 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 hover:bg-white/25 transition-colors">
+                    <i data-lucide="calendar-plus" class="w-4 h-4" aria-hidden="true"></i>
+                    <span>Kelola Booking Kamar</span>
+                </a>
                 <button type="button" id="btn-sidebar-export"
-                    class="mt-4 w-full min-h-[44px] px-3 py-2 rounded-xl bg-white text-[#1E40AF] font-bold text-xs inline-flex items-center justify-center gap-2 hover:bg-[#EFF6FF] transition-colors">
+                    class="mt-2 w-full min-h-[44px] px-3 py-2 rounded-xl bg-white text-[#1E40AF] font-bold text-xs inline-flex items-center justify-center gap-2 hover:bg-[#EFF6FF] transition-colors">
                     <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>
                     <span>Unduh Laporan CSV</span>
                 </button>
@@ -169,6 +187,14 @@
                         </div>
 
                         <div id="top-header-controls" class="flex flex-wrap items-center gap-2.5">
+                            <!-- Tombol Navigasi Halaman Booking Kamar (CRUD) -->
+                            <a href="booking_erp.php" id="btn-header-booking-erp"
+                                class="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors">
+                                <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                                <span>Booking Kamar</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                            </a>
+
                             <!-- Global Search Bar Membulat -->
                             <div class="relative w-full sm:w-64">
                                 <label for="global-search-input" class="sr-only">Cari tamu, nomor kamar, supplier, atau material</label>
@@ -357,7 +383,7 @@
                                     </div>
                                 </div>
 
-                                <!-- Inset Smart Alert Ringkas (mengadaptasi layout kartu referensi) -->
+                                <!-- Inset Smart Alert Ringkas -->
                                 <div class="xl:w-64 shrink-0 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 flex flex-col justify-between gap-3">
                                     <div>
                                         <div class="flex items-center justify-between gap-2">
@@ -371,10 +397,17 @@
                                             <p class="text-xs text-[#475569] leading-relaxed">-</p>
                                         </div>
                                     </div>
-                                    <button type="button" data-action="scroll-to-table" data-table="reservasi"
-                                        class="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#2563EB] text-white text-xs font-semibold hover:bg-[#1D4ED8] transition-colors">
-                                        Periksa Data Reservasi
-                                    </button>
+                                    <div class="flex flex-col gap-2">
+                                        <a href="booking_erp.php"
+                                            class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#EFF6FF] border border-[#DBEAFE] text-[#1E40AF] text-xs font-semibold hover:bg-[#DBEAFE] transition-colors inline-flex items-center justify-center gap-1">
+                                            <span>Kelola Booking Kamar</span>
+                                            <span aria-hidden="true">→</span>
+                                        </a>
+                                        <button type="button" data-action="scroll-to-table" data-table="reservasi"
+                                            class="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#2563EB] text-white text-xs font-semibold hover:bg-[#1D4ED8] transition-colors">
+                                            Periksa Data Reservasi
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -696,6 +729,11 @@
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2.5">
+                            <a href="booking_erp.php"
+                                class="min-h-[44px] px-4 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-semibold hover:bg-white/25 transition-colors inline-flex items-center gap-1.5">
+                                <span>Kelola Booking Kamar</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
                             <button type="button" data-export-dataset="ringkasan"
                                 class="min-h-[44px] px-4 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-semibold hover:bg-white/25 transition-colors">
                                 CSV Ringkasan Bulanan
@@ -736,6 +774,10 @@
             </div>
             <div id="drawer-body" class="flex-1 overflow-y-auto p-6 space-y-5"></div>
             <div class="px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2">
+                <a href="booking_erp.php"
+                    class="min-h-[44px] px-4 py-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-sm font-semibold hover:bg-[#DBEAFE] inline-flex items-center">
+                    Buka Halaman Booking
+                </a>
                 <button id="btn-drawer-done" type="button"
                     class="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] text-white text-sm font-semibold hover:bg-[#1D4ED8]">
                     Tutup Detail
