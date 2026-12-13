@@ -92,8 +92,169 @@ $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
                     </div>
                 </section>
 
+                <!-- Tab Navigasi Panel Operasional -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="inline-flex flex-wrap items-center gap-1.5 bg-white border border-[#E2E8F0] p-1.5 rounded-xl" role="tablist" aria-label="Pilih panel operasional ERP">
+                        <button type="button" role="tab" data-workspace-tab="all" aria-selected="true"
+                            class="workspace-tab-btn min-h-[40px] px-3.5 py-2 rounded-lg bg-[#2563EB] text-white text-xs sm:text-sm font-bold transition-colors">
+                            Semua Panel
+                        </button>
+                        <button type="button" role="tab" data-workspace-tab="housekeeping" aria-selected="false"
+                            class="workspace-tab-btn min-h-[40px] px-3.5 py-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-1.5">
+                            <span>Status Kamar &amp; Housekeeping</span>
+                            <span id="tab-hk-attention-badge" class="hidden px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold tabular-nums">0</span>
+                        </button>
+                        <button type="button" role="tab" data-workspace-tab="bookings" aria-selected="false"
+                            class="workspace-tab-btn min-h-[40px] px-3.5 py-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] text-xs sm:text-sm font-semibold transition-colors">
+                            Pipeline &amp; Daftar Booking
+                        </button>
+                    </div>
+                    <p class="text-xs font-medium text-[#475569] hidden sm:block">
+                        Sinkron otomatis dengan Check-In, Check-Out, dan Dashboard Analitik
+                    </p>
+                </div>
+
+                <!-- Panel Status Kamar & Housekeeping -->
+                <section id="housekeeping-section" aria-label="Status Kamar dan Housekeeping" class="card-surface p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-lg font-bold text-[#0F172A]">Status Kamar &amp; Housekeeping</h2>
+                                <span id="hk-total-summary-badge" class="px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold tabular-nums">
+                                    0 Kamar
+                                </span>
+                            </div>
+                            <p class="text-xs text-[#475569] mt-0.5">
+                                Klik kartu status untuk memfilter kamar, atau perbarui status fisik kamar secara langsung (PDO ACID)
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <div class="w-full sm:w-44">
+                                <label for="hk-filter-roomtype" class="sr-only">Filter tipe kamar housekeeping</label>
+                                <select id="hk-filter-roomtype" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl text-[#0F172A] font-medium">
+                                    <option value="">Semua Tipe Kamar</option>
+                                </select>
+                            </div>
+
+                            <div class="inline-flex items-center gap-1 bg-[#F8FAFC] border border-[#E2E8F0] p-1 rounded-xl" role="group" aria-label="Ubah mode tampilan daftar kamar">
+                                <button type="button" data-hk-view="grid" aria-pressed="true"
+                                    class="hk-view-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5">
+                                    <i data-lucide="layout-grid" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Grid</span>
+                                </button>
+                                <button type="button" data-hk-view="table" aria-pressed="false"
+                                    class="hk-view-btn min-h-[36px] px-3 py-1.5 rounded-lg text-[#475569] hover:text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1.5">
+                                    <i data-lucide="table-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Tabel</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1. Kartu Ringkasan Status Kamar (KPI Badges / Filter Cepat) -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" role="group" aria-label="Filter status fisik kamar">
+                        <button type="button" data-hk-status-filter="all" aria-pressed="true"
+                            class="hk-kpi-card text-left min-h-[44px] rounded-xl border-2 border-[#2563EB] bg-[#EFF6FF] p-3.5 transition-colors">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-[#1E40AF]">Semua Kamar</span>
+                                <span id="hk-count-all" class="text-xl font-extrabold text-[#0F172A] tabular-nums">0</span>
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-[#475569]">Seluruh unit terdaftar</p>
+                        </button>
+
+                        <button type="button" data-hk-status-filter="Tersedia" aria-pressed="false"
+                            class="hk-kpi-card text-left min-h-[44px] rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/40 p-3.5 hover:bg-[#DCFCE7]/70 transition-colors">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D]">
+                                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Siap / Bersih</span>
+                                </span>
+                                <span id="hk-count-Tersedia" class="text-xl font-extrabold text-[#15803D] tabular-nums">0</span>
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-[#166534]">Siap untuk Check-In</p>
+                        </button>
+
+                        <button type="button" data-hk-status-filter="Terisi" aria-pressed="false"
+                            class="hk-kpi-card text-left min-h-[44px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/60 p-3.5 hover:bg-[#DBEAFE]/60 transition-colors">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E40AF]">
+                                    <i data-lucide="bed-double" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Penuh / Terisi</span>
+                                </span>
+                                <span id="hk-count-Terisi" class="text-xl font-extrabold text-[#1E40AF] tabular-nums">0</span>
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-[#1E3A8A]">Sedang ditempati tamu</p>
+                        </button>
+
+                        <button type="button" data-hk-status-filter="Kotor" aria-pressed="false"
+                            class="hk-kpi-card text-left min-h-[44px] rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/50 p-3.5 hover:bg-[#FEF3C7]/85 transition-colors">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
+                                    <i data-lucide="spray-can" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Kotor</span>
+                                </span>
+                                <span id="hk-count-Kotor" class="text-xl font-extrabold text-[#92400E] tabular-nums">0</span>
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-[#92400E]">Antrean housekeeping</p>
+                        </button>
+
+                        <button type="button" data-hk-status-filter="Maintenance" aria-pressed="false"
+                            class="hk-kpi-card col-span-2 sm:col-span-1 text-left min-h-[44px] rounded-xl border border-[#FECACA] bg-[#FEE2E2]/50 p-3.5 hover:bg-[#FEE2E2]/85 transition-colors">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#B91C1C]">
+                                    <i data-lucide="wrench" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                                    <span>Perbaikan</span>
+                                </span>
+                                <span id="hk-count-Maintenance" class="text-xl font-extrabold text-[#B91C1C] tabular-nums">0</span>
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-[#991B1B]">Dikunci sementara</p>
+                        </button>
+                    </div>
+
+                    <!-- Loading Skeleton Housekeeping -->
+                    <div id="hk-loading-state" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-label="Memuat status kamar">
+                        <div class="skeleton-block h-44 w-full"></div>
+                        <div class="skeleton-block h-44 w-full"></div>
+                        <div class="skeleton-block h-44 w-full"></div>
+                    </div>
+
+                    <!-- 2a. Grid Daftar Seluruh Kamar -->
+                    <div id="hk-rooms-grid" class="hidden grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+                    <!-- 2b. Tabel Daftar Seluruh Kamar -->
+                    <div id="hk-rooms-table-wrap" class="hidden overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                        <table class="bi-table w-full text-left border-collapse">
+                            <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569] uppercase tracking-wide">
+                                <tr>
+                                    <th scope="col" class="px-4 py-3">Nomor Kamar</th>
+                                    <th scope="col" class="px-4 py-3">Tipe &amp; Kapasitas</th>
+                                    <th scope="col" class="px-4 py-3">Tarif / Malam</th>
+                                    <th scope="col" class="px-4 py-3">Status Fisik</th>
+                                    <th scope="col" class="px-4 py-3">Reservasi Aktif / Terjadwal</th>
+                                    <th scope="col" class="px-4 py-3 text-right">Kontrol Housekeeping</th>
+                                </tr>
+                            </thead>
+                            <tbody id="hk-rooms-table-body" class="divide-y divide-[#E2E8F0] text-sm bg-white"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Empty State Housekeeping -->
+                    <div id="hk-empty-state" class="hidden py-8 px-4 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                        <div class="w-11 h-11 rounded-xl bg-[#EFF6FF] text-[#1E40AF] mx-auto flex items-center justify-center mb-2.5">
+                            <i data-lucide="bed-double" class="w-5 h-5" aria-hidden="true"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-[#0F172A]">Tidak Ada Kamar pada Filter Status Ini</h3>
+                        <p class="mt-1 text-xs text-[#475569]">Ubah filter status atau tipe kamar untuk melihat seluruh kamar homestay.</p>
+                        <button type="button" id="btn-hk-reset-filter"
+                            class="mt-3 min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
+                            Tampilkan Semua Kamar
+                        </button>
+                    </div>
+                </section>
+
                 <!-- Visual Stepper / Pipeline Alur ERP Booking Kamar -->
-                <section aria-label="Pipeline Alur ERP Booking Kamar" class="card-surface p-5 sm:p-6">
+                <section id="pipeline-section" aria-label="Pipeline Alur ERP Booking Kamar" class="card-surface p-5 sm:p-6">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                         <div>
                             <h2 class="text-base font-bold text-[#0F172A]">Pipeline Alur ERP Booking Kamar</h2>
@@ -170,7 +331,7 @@ $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
                 </section>
 
                 <!-- Tabel Monitoring & Aksi CRUD Booking Kamar -->
-                <section class="card-surface p-5 sm:p-6">
+                <section id="bookings-table-section" class="card-surface p-5 sm:p-6">
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
                         <div>
                             <h2 class="text-lg font-bold text-[#0F172A]">Daftar Reservation Order Kamar</h2>
@@ -355,8 +516,27 @@ $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
                             </div>
                         </div>
 
-                        <div>
-                            <p class="text-xs font-semibold text-[#475569] mb-2">Pilih Kamar Tersedia *</p>
+                        <div class="space-y-2.5">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-xs font-semibold text-[#475569]">Pilih Kamar Tersedia *</p>
+                                    <p id="form-room-readiness-summary" class="text-[11px] text-[#475569]">Menampilkan status fisik kamar secara real-time</p>
+                                </div>
+                                <div class="inline-flex flex-wrap items-center gap-1 bg-white border border-[#E2E8F0] p-1 rounded-lg" role="group" aria-label="Filter kesiapan fisik kamar">
+                                    <button type="button" data-form-room-filter="all" aria-pressed="true"
+                                        class="form-room-filter-btn min-h-[36px] px-2.5 py-1 rounded-md bg-[#2563EB] text-white text-xs font-bold">
+                                        Semua Kamar
+                                    </button>
+                                    <button type="button" data-form-room-filter="ready" aria-pressed="false"
+                                        class="form-room-filter-btn min-h-[36px] px-2.5 py-1 rounded-md text-[#475569] hover:text-[#0F172A] text-xs font-semibold">
+                                        Hanya Siap / Bersih
+                                    </button>
+                                    <button type="button" data-form-room-filter="attention" aria-pressed="false"
+                                        class="form-room-filter-btn min-h-[36px] px-2.5 py-1 rounded-md text-[#475569] hover:text-[#0F172A] text-xs font-semibold">
+                                        Kotor / Perbaikan
+                                    </button>
+                                </div>
+                            </div>
                             <div id="availability-rooms-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
                         </div>
                     </fieldset>

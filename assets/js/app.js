@@ -276,6 +276,7 @@
         renderSyncTimestamp();
         renderActiveFilterChips();
         renderKpis();
+        renderRoomReadiness();
         renderAlerts();
         renderAllCharts();
         renderAmenitiesCards();
@@ -459,6 +460,57 @@
             `${formatRupiah(kpi.total_mutasi_masuk_nilai)} (${formatNumber(kpi.total_mutasi_masuk_qty)} unit)`;
         document.getElementById('mutasi-out-summary').textContent =
             `${formatRupiah(kpi.total_mutasi_keluar_nilai)} (${formatNumber(kpi.total_mutasi_keluar_qty)} unit)`;
+    }
+
+    function renderRoomReadiness() {
+        const rr = state.data && state.data.room_readiness ? state.data.room_readiness : null;
+        if (!rr) return;
+
+        const total = Number(rr.total_rooms) || 0;
+        const counts = rr.counts || {};
+        const rooms = rr.rooms || [];
+        const readyCount = Number(counts.Tersedia) || 0;
+        const readyPct = total > 0 ? Math.round((readyCount / total) * 100) : 0;
+
+        const badgeEl = document.getElementById('overview-readiness-badge');
+        if (badgeEl) {
+            badgeEl.textContent = total > 0 ? `${readyPct}% Siap Huni (${readyCount}/${total})` : 'Belum Ada Data Kamar';
+        }
+        const subEl = document.getElementById('overview-readiness-subtitle');
+        if (subEl) {
+            subEl.textContent = total > 0
+                ? `Monitoring real-time ${total} unit kamar: ${readyCount} Siap, ${counts.Terisi || 0} Penuh, ${counts.Kotor || 0} Kotor, ${counts.Maintenance || 0} Perbaikan`
+                : 'Belum ada data master kamar terdaftar di database.';
+        }
+
+        const statuses = ['Tersedia', 'Terisi', 'Kotor', 'Maintenance'];
+        statuses.forEach((st) => {
+            const cnt = Number(counts[st]) || 0;
+            const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+            const seg = document.getElementById(`bar-seg-${st}`);
+            if (seg) seg.style.width = `${total > 0 ? (cnt / total) * 100 : 0}%`;
+
+            const pctEl = document.getElementById(`ov-room-pct-${st}`);
+            if (pctEl) pctEl.textContent = `${pct}%`;
+
+            const cntEl = document.getElementById(`ov-room-count-${st}`);
+            if (cntEl) cntEl.textContent = `${cnt} Kamar`;
+
+            const listEl = document.getElementById(`ov-room-list-${st}`);
+            if (listEl) {
+                const matching = rooms.filter((r) => r.status_kamar === st).map((r) => r.room_no);
+                listEl.textContent = matching.length ? `Kamar: ${matching.join(', ')}` : 'Tidak ada kamar';
+                listEl.title = matching.length ? `Kamar: ${matching.join(', ')}` : 'Tidak ada kamar';
+            }
+        });
+
+        const barWrap = document.getElementById('overview-readiness-bar');
+        if (barWrap) {
+            barWrap.setAttribute(
+                'aria-label',
+                `Proporsi kesiapan ${total} kamar: ${counts.Tersedia || 0} Siap, ${counts.Terisi || 0} Penuh, ${counts.Kotor || 0} Kotor, ${counts.Maintenance || 0} Perbaikan`
+            );
+        }
     }
 
     function renderAlerts() {

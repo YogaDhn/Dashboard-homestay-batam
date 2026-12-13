@@ -392,6 +392,39 @@ try {
         ];
     }
 
+    // 8b. Query Status Kesiapan Fisik Kamar Real-Time dari master rooms
+    $roomReadinessRows = $pdo->query("
+        SELECT
+            rm.room_id,
+            rm.room_no,
+            rm.status_kamar,
+            rt.nama_tipe,
+            rt.tarif_dasar
+        FROM rooms rm
+        JOIN room_types rt ON rt.room_type_id = rm.room_type_id
+        ORDER BY rm.room_no ASC
+    ")->fetchAll();
+
+    $readinessCounts = [
+        'Tersedia' => 0,
+        'Terisi' => 0,
+        'Kotor' => 0,
+        'Maintenance' => 0,
+    ];
+    $readinessRooms = array_map(static function (array $rm) use (&$readinessCounts): array {
+        $status = (string) $rm['status_kamar'];
+        if (isset($readinessCounts[$status])) {
+            $readinessCounts[$status]++;
+        }
+        return [
+            'room_id' => (int) $rm['room_id'],
+            'room_no' => $rm['room_no'],
+            'status_kamar' => $status,
+            'nama_tipe' => $rm['nama_tipe'],
+            'tarif_dasar' => (float) $rm['tarif_dasar'],
+        ];
+    }, $roomReadinessRows);
+
     // 9. Hitung KPI Utama & Indikator MoM
     $totalPendapatan = 0.0;
     $totalMalam = 0;
@@ -662,6 +695,11 @@ try {
             'mutasi_stok_kategori' => array_values($mutasiByKategori),
         ],
         'alerts' => $alerts,
+        'room_readiness' => [
+            'total_rooms' => count($readinessRooms),
+            'counts' => $readinessCounts,
+            'rooms' => $readinessRooms,
+        ],
         'tables' => [
             'reservasi_kamar' => $reservasiKamarRows,
             'pembelian' => $pembelianRows,

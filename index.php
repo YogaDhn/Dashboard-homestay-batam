@@ -1,3 +1,6 @@
+<?php
+declare(strict_types=1);
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -473,6 +476,87 @@
                                 </button>
                             </div>
                         </article>
+                    </section>
+
+                    <!-- SEKSI 1B: STATUS KESIAPAN KAMAR REAL-TIME (Tampil di Overview) -->
+                    <section data-section-tabs="overview" aria-label="Status Kesiapan Kamar Real-Time" class="card-surface p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">Status Kesiapan Kamar Real-Time</h2>
+                                    <span id="overview-readiness-badge" class="px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold tabular-nums">
+                                        0% Siap Huni
+                                    </span>
+                                </div>
+                                <p id="overview-readiness-subtitle" class="text-xs text-[#475569] mt-0.5">
+                                    Proporsi kondisi fisik kamar homestay saat ini (Siap, Penuh, Kotor, Perbaikan)
+                                </p>
+                            </div>
+                            <a href="booking_erp.php#housekeeping-section"
+                                class="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors shrink-0">
+                                <span>Kelola Status Kamar →</span>
+                            </a>
+                        </div>
+
+                        <!-- Stacked Proportion Bar -->
+                        <div id="overview-readiness-bar" role="img" aria-label="Proporsi kesiapan kamar"
+                            class="w-full h-3.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] overflow-hidden flex">
+                            <div id="bar-seg-Tersedia" class="h-full bg-[#16A34A] transition-all duration-300" style="width: 0%"></div>
+                            <div id="bar-seg-Terisi" class="h-full bg-[#2563EB] transition-all duration-300" style="width: 0%"></div>
+                            <div id="bar-seg-Kotor" class="h-full bg-[#D97706] transition-all duration-300" style="width: 0%"></div>
+                            <div id="bar-seg-Maintenance" class="h-full bg-[#DC2626] transition-all duration-300" style="width: 0%"></div>
+                        </div>
+
+                        <!-- 4 Status Proportion Tiles -->
+                        <div id="overview-readiness-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                            <div class="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/40 p-3.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D]">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-[#15803D]" aria-hidden="true"></span>
+                                        <span>Siap / Bersih</span>
+                                    </span>
+                                    <span id="ov-room-pct-Tersedia" class="text-xs font-bold text-[#15803D] tabular-nums">0%</span>
+                                </div>
+                                <p id="ov-room-count-Tersedia" class="mt-1.5 text-2xl font-extrabold text-[#0F172A] tabular-nums">0 Kamar</p>
+                                <p id="ov-room-list-Tersedia" class="mt-1 text-xs text-[#166534] font-medium truncate">Memuat...</p>
+                            </div>
+
+                            <div class="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/60 p-3.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E40AF]">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-[#2563EB]" aria-hidden="true"></span>
+                                        <span>Penuh / Terisi</span>
+                                    </span>
+                                    <span id="ov-room-pct-Terisi" class="text-xs font-bold text-[#1E40AF] tabular-nums">0%</span>
+                                </div>
+                                <p id="ov-room-count-Terisi" class="mt-1.5 text-2xl font-extrabold text-[#0F172A] tabular-nums">0 Kamar</p>
+                                <p id="ov-room-list-Terisi" class="mt-1 text-xs text-[#1E3A8A] font-medium truncate">Memuat...</p>
+                            </div>
+
+                            <div class="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/50 p-3.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-[#D97706]" aria-hidden="true"></span>
+                                        <span>Kotor</span>
+                                    </span>
+                                    <span id="ov-room-pct-Kotor" class="text-xs font-bold text-[#92400E] tabular-nums">0%</span>
+                                </div>
+                                <p id="ov-room-count-Kotor" class="mt-1.5 text-2xl font-extrabold text-[#0F172A] tabular-nums">0 Kamar</p>
+                                <p id="ov-room-list-Kotor" class="mt-1 text-xs text-[#92400E] font-medium truncate">Memuat...</p>
+                            </div>
+
+                            <div class="rounded-xl border border-[#FECACA] bg-[#FEE2E2]/50 p-3.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#B91C1C]">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-[#DC2626]" aria-hidden="true"></span>
+                                        <span>Perbaikan</span>
+                                    </span>
+                                    <span id="ov-room-pct-Maintenance" class="text-xs font-bold text-[#B91C1C] tabular-nums">0%</span>
+                                </div>
+                                <p id="ov-room-count-Maintenance" class="mt-1.5 text-2xl font-extrabold text-[#0F172A] tabular-nums">0 Kamar</p>
+                                <p id="ov-room-list-Maintenance" class="mt-1 text-xs text-[#991B1B] font-medium truncate">Memuat...</p>
+                            </div>
+                        </div>
                     </section>
 
                     <!-- SEKSI 2: PENDAPATAN PER TIPE KAMAR, DONUT STATUS RESERVASI & SMART ALERTS -->

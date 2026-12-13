@@ -6,6 +6,122 @@ require_once __DIR__ . '/../config/database.php';
 date_default_timezone_set('Asia/Jakarta');
 
 const DRAFT_WORKFLOW_FILE = __DIR__ . '/../config/booking_drafts.json';
+const ALLOWED_ROOM_STATUSES = ['Tersedia', 'Terisi', 'Kotor', 'Maintenance'];
+
+/**
+ * Mengambil daftar nilai ENUM/status valid dari kolom status_kamar pada tabel rooms.
+ *
+ * @return array<int, string>
+ */
+function getValidRoomStatuses(PDO $pdo): array
+{
+    static $cached = null;
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $stmt = $pdo->query("SHOW COLUMNS FROM rooms LIKE 'status_kamar'");
+    $col = $stmt->fetch();
+    if ($col && isset($col['Type']) && preg_match("/^enum\((.+)\)$/i", (string) $col['Type'], $m)) {
+        preg_match_all("/'([^']+)'/", $m[1], $matches);
+        if (!empty($matches[1])) {
+            $cached = $matches[1];
+            return $cached;
+        }
+    }
+    $cached = ALLOWED_ROOM_STATUSES;
+    return $cached;
+}
+
+/**
+ * Mengambil ringkasan status fisik seluruh kamar beserta reservasi Check-in aktif / Booking terdekat.
+ *
+ * @return array<string, mixed>
+ */
+function fetchRoomStatusOverview(PDO $pdo): array
+{
+    $rooms = $pdo->query("
+        SELECT
+            rm.room_id,
+            rm.room_no,
+            rm.status_kamar,
+            rt.room_type_id,
+            rt.nama_tipe,
+            rt.kapasitas,
+            rt.tarif_dasar
+        FROM rooms rm
+        JOIN room_types rt ON rt.room_type_id = rm.room_type_id
+        ORDER BY rm.room_no ASC
+    ")->fetchAll();
+
+    $activeRows = $pdo->query("
+        SELECT
+            rr.room_id,
+            r.reservation_id,
+            r.check_in,
+            r.check_out,
+            r.status AS db_status,
+            g.nama AS nama_tamu,
+            g.kontak
+        FROM reservation_rooms rr
+        JOIN reservations r ON r.reservation_id = rr.reservation_id
+        JOIN guests g ON g.guest_id = r.guest_id
+        WHERE r.status IN ('Check-in', 'Booking')
+        ORDER BY FIELD(r.status, 'Check-in', 'Booking'), r.check_in ASC, r.reservation_id DESC
+    ")->fetchAll();
+
+    $activeByRoom = [];
+    $upcomingByRoom = [];
+    foreach ($activeRows as $ar) {
+        $rid = (int) $ar['room_id'];
+        $entry = [
+            'reservation_id' => (int) $ar['reservation_id'],
+            'nama_tamu' => $ar['nama_tamu'],
+            'kontak' => $ar['kontak'],
+            'check_in' => $ar['check_in'],
+            'check_out' => $ar['check_out'],
+            'db_status' => $ar['db_status'],
+        ];
+        if ($ar['db_status'] === 'Check-in' && !isset($activeByRoom[$rid])) {
+            $activeByRoom[$rid] = $entry;
+        } elseif ($ar['db_status'] === 'Booking' && !isset($upcomingByRoom[$rid])) {
+            $upcomingByRoom[$rid] = $entry;
+        }
+    }
+
+    $counts = [
+        'all' => 0,
+        'Tersedia' => 0,
+        'Terisi' => 0,
+        'Kotor' => 0,
+        'Maintenance' => 0,
+    ];
+
+    $enrichedRooms = array_map(static function (array $rm) use (&$counts, $activeByRoom, $upcomingByRoom): array {
+        $rid = (int) $rm['room_id'];
+        $status = (string) $rm['status_kamar'];
+        $counts['all']++;
+        if (isset($counts[$status])) {
+            $counts[$status]++;
+        }
+        return [
+            'room_id' => $rid,
+            'room_no' => $rm['room_no'],
+            'status_kamar' => $status,
+            'room_type_id' => (int) $rm['room_type_id'],
+            'nama_tipe' => $rm['nama_tipe'],
+            'kapasitas' => (int) $rm['kapasitas'],
+            'tarif_dasar' => (float) $rm['tarif_dasar'],
+            'active_reservation' => $activeByRoom[$rid] ?? null,
+            'upcoming_reservation' => $upcomingByRoom[$rid] ?? null,
+        ];
+    }, $rooms);
+
+    return [
+        'counts' => $counts,
+        'valid_statuses' => getValidRoomStatuses($pdo),
+        'rooms' => $enrichedRooms,
+    ];
+}
 
 /**
  * Membaca daftar reservation_id yang masih berada pada tahap awal Draft.
@@ -92,7 +208,7 @@ function findRoomConflicts(PDO $pdo, array $roomIds, string $checkIn, string $ch
         $conflicts[] = [
             'room_id' => (int) $m['room_id'],
             'room_no' => $m['room_no'],
-            'reason' => "Kamar {$m['room_no']} sedang dalam status Maintenance.",
+            'reason' => "Kamar {$m['room_no']} sedang dalam status Perbaikan (Maintenance).",
         ];
     }
 
@@ -294,6 +410,14 @@ try {
     if ($method === 'GET') {
         $action = isset($_GET['action']) ? trim((string) $_GET['action']) : 'list';
 
+        if ($action === 'rooms') {
+            sendJsonResponse([
+                'status' => 'ok',
+                'generated_at' => date('H:i:s'),
+                'room_status_overview' => fetchRoomStatusOverview($pdo),
+            ]);
+        }
+
         if ($action === 'availability') {
             $checkIn = trim((string) ($_GET['check_in'] ?? ''));
             $checkOut = trim((string) ($_GET['check_out'] ?? ''));
@@ -329,10 +453,21 @@ try {
                 $rid = (int) $r['room_id'];
                 $rtId = (int) $r['room_type_id'];
                 $reason = $conflictByRoom[$rid] ?? null;
+                $statusKamar = (string) $r['status_kamar'];
+                $housekeepingWarning = null;
+                if ($reason === null && $statusKamar === 'Kotor') {
+                    $housekeepingWarning = 'Kamar berstatus Kotor (perlu dibersihkan sebelum Check-In).';
+                } elseif ($reason === null && $statusKamar === 'Terisi') {
+                    $housekeepingWarning = 'Kamar sedang Terisi tamu saat ini (tersedia untuk jadwal Check-In berikutnya).';
+                }
                 return [
                     'room_id' => $rid,
                     'room_no' => $r['room_no'],
-                    'status_kamar' => $r['status_kamar'],
+                    'status_kamar' => $statusKamar,
+                    'is_ready' => $statusKamar === 'Tersedia',
+                    'needs_cleaning' => $statusKamar === 'Kotor',
+                    'is_maintenance' => $statusKamar === 'Maintenance',
+                    'housekeeping_warning' => $housekeepingWarning,
                     'room_type_id' => $rtId,
                     'nama_tipe' => $r['nama_tipe'],
                     'kapasitas' => (int) $r['kapasitas'],
@@ -396,11 +531,14 @@ try {
             ORDER BY rm.room_no ASC
         ")->fetchAll();
 
+        $roomStatusOverview = fetchRoomStatusOverview($pdo);
+
         sendJsonResponse([
             'status' => 'ok',
             'generated_at' => date('H:i:s'),
             'pipeline_counts' => $pipelineCounts,
             'bookings' => $bookings,
+            'room_status_overview' => $roomStatusOverview,
             'master' => [
                 'guests' => $guests,
                 'room_types' => $roomTypes,
@@ -423,6 +561,62 @@ try {
     }
     if ($method === 'PUT' && $action === '') {
         $action = 'update';
+    }
+
+    if ($action === 'update_room_status') {
+        $roomId = (int) ($input['room_id'] ?? 0);
+        $newStatus = trim((string) ($input['status_kamar'] ?? ''));
+
+        if ($roomId <= 0) {
+            throw new InvalidArgumentException('ID kamar tidak valid.');
+        }
+
+        $validStatuses = getValidRoomStatuses($pdo);
+        if (!in_array($newStatus, $validStatuses, true)) {
+            throw new InvalidArgumentException(
+                'Status kamar tidak valid. Nilai yang diizinkan: ' . implode(', ', $validStatuses) . '.'
+            );
+        }
+
+        $pdo->beginTransaction();
+
+        $stmtCheck = $pdo->prepare('SELECT room_id, room_no, status_kamar FROM rooms WHERE room_id = ? FOR UPDATE');
+        $stmtCheck->execute([$roomId]);
+        $roomRow = $stmtCheck->fetch();
+        if (!$roomRow) {
+            throw new InvalidArgumentException('Data kamar tidak ditemukan.');
+        }
+
+        $oldStatus = (string) $roomRow['status_kamar'];
+        if ($oldStatus !== $newStatus) {
+            $stmtUpd = $pdo->prepare('UPDATE rooms SET status_kamar = ? WHERE room_id = ?');
+            $stmtUpd->execute([$newStatus, $roomId]);
+        }
+
+        $pdo->commit();
+
+        $statusLabels = [
+            'Tersedia' => 'Siap / Bersih',
+            'Terisi' => 'Penuh / Terisi',
+            'Kotor' => 'Kotor',
+            'Maintenance' => 'Perbaikan',
+        ];
+        $newLabel = $statusLabels[$newStatus] ?? $newStatus;
+        $overview = fetchRoomStatusOverview($pdo);
+        $updatedRoom = null;
+        foreach ($overview['rooms'] as $item) {
+            if ((int) $item['room_id'] === $roomId) {
+                $updatedRoom = $item;
+                break;
+            }
+        }
+
+        sendJsonResponse([
+            'status' => 'ok',
+            'message' => sprintf('Status Kamar %s diperbarui menjadi %s (%s).', $roomRow['room_no'], $newLabel, $newStatus),
+            'room' => $updatedRoom,
+            'room_status_overview' => $overview,
+        ]);
     }
 
     if ($action === 'create') {
@@ -758,11 +952,6 @@ try {
         $pdo->rollBack();
     }
     sendJsonResponse(['status' => 'error', 'message' => $e->getMessage()], 422);
-} catch (RuntimeException $e) {
-    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    sendJsonResponse(['status' => 'error', 'message' => $e->getMessage()], 409);
 } catch (PDOException $e) {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
@@ -771,6 +960,11 @@ try {
         'status' => 'error',
         'message' => 'Kesalahan database MySQL: ' . $e->getMessage(),
     ], 500);
+} catch (RuntimeException $e) {
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    sendJsonResponse(['status' => 'error', 'message' => $e->getMessage()], 409);
 } catch (Throwable $e) {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
