@@ -1,5 +1,14 @@
 <?php
 declare(strict_types=1);
+
+require_once __DIR__ . '/includes/auth.php';
+requirePageLogin('login.php');
+$authUser = currentUser();
+$authNama = htmlspecialchars((string) ($authUser['nama'] ?? 'Pengguna'), ENT_QUOTES, 'UTF-8');
+$authRole = htmlspecialchars((string) ($authUser['role'] ?? 'Staf'), ENT_QUOTES, 'UTF-8');
+$rawNameParts = preg_split('/\s+/', trim((string) ($authUser['nama'] ?? 'HB'))) ?: ['HB'];
+$initials = strtoupper(substr($rawNameParts[0], 0, 1) . (isset($rawNameParts[1]) ? substr($rawNameParts[1], 0, 1) : substr($rawNameParts[0], 1, 1)));
+$authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -33,10 +42,10 @@ declare(strict_types=1);
             }
         };
     </script>
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (string) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
-    <script src="assets/js/app.js" defer></script>
+    <script src="assets/js/app.js?v=<?php echo (string) filemtime(__DIR__ . '/assets/js/app.js'); ?>" defer></script>
 </head>
 <body class="bg-[#F8FAFC] text-[#0F172A] min-h-screen">
     <!-- Skip link untuk navigasi keyboard -->
@@ -56,11 +65,12 @@ declare(strict_types=1);
                 <div class="flex items-center justify-between gap-3 pb-5 border-b border-[#E2E8F0]">
                     <div class="flex items-center gap-3 min-w-0">
                         <div class="w-11 h-11 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] text-[#1E40AF] font-bold text-sm flex items-center justify-center shrink-0" aria-hidden="true">
-                            HB
+                            <?php echo $authInitials; ?>
                         </div>
                         <div class="min-w-0">
                             <p class="text-xs font-medium text-[#475569] truncate">ERP Homestay Batam</p>
-                            <p class="text-sm font-bold text-[#0F172A] truncate">Admin Operasional</p>
+                            <p class="text-sm font-bold text-[#0F172A] truncate"><?php echo $authNama; ?></p>
+                            <p class="text-[11px] font-semibold text-[#1E40AF] uppercase tracking-wide truncate"><?php echo $authRole; ?></p>
                         </div>
                     </div>
                     <button id="btn-close-sidebar" type="button" aria-label="Tutup menu navigasi"
@@ -171,7 +181,7 @@ declare(strict_types=1);
             </div>
 
             <!-- Top Header -->
-            <header class="bg-white border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-4 sticky top-0 z-30">
+            <header class="bg-white border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-4 relative">
                 <div class="flex flex-col gap-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
@@ -245,6 +255,19 @@ declare(strict_types=1);
                                     </div>
                                     <div id="alerts-popover-list" class="mt-3 space-y-2.5 max-h-80 overflow-y-auto"></div>
                                 </div>
+                            </div>
+
+                            <!-- Info User Login & Tombol Logout -->
+                            <div class="flex items-center gap-2 pl-2 sm:border-l sm:border-[#E2E8F0]">
+                                <div class="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] min-h-[44px] flex items-center gap-2">
+                                    <span class="text-xs font-bold text-[#0F172A] truncate max-w-[140px]"><?php echo $authNama; ?></span>
+                                    <span class="px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-[11px] font-bold uppercase tracking-wide"><?php echo $authRole; ?></span>
+                                </div>
+                                <button id="btn-logout" type="button" aria-label="Logout dari sistem"
+                                    class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:bg-[#FEE2E2] transition-colors">
+                                    <i data-lucide="log-out" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                                    <span>Logout</span>
+                                </button>
                             </div>
                         </div>
                     </div>

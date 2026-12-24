@@ -11,8 +11,11 @@ $isDashboard = $currentPage === 'dashboard';
 $isBookingErp = $currentPage === 'booking_erp';
 $headerContextLabel = $headerContextLabel ?? ($isBookingErp ? 'Operasional ERP - Siklus Booking Kamar' : 'Business Intelligence');
 $pageHeading = $pageHeading ?? ($isBookingErp ? 'Operasional Booking Kamar (ERP CRUD)' : 'Overview Operasional Homestay');
+$authUser = $authUser ?? (function_exists('currentUser') ? currentUser() : null);
+$authNama = htmlspecialchars((string) ($authUser['nama'] ?? 'Pengguna'), ENT_QUOTES, 'UTF-8');
+$authRole = htmlspecialchars((string) ($authUser['role'] ?? 'Staf'), ENT_QUOTES, 'UTF-8');
 ?>
-<header class="bg-white border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-4 sticky top-0 z-30">
+<header class="bg-white border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-4 relative">
     <div class="flex flex-col gap-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
@@ -106,6 +109,18 @@ $pageHeading = $pageHeading ?? ($isBookingErp ? 'Operasional Booking Kamar (ERP 
                         <span>Buat Booking Baru</span>
                     </button>
                 <?php endif; ?>
+
+                <div class="flex items-center gap-2 pl-2 sm:border-l sm:border-[#E2E8F0]">
+                    <div class="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] min-h-[44px] flex items-center gap-2">
+                        <span class="text-xs font-bold text-[#0F172A] truncate max-w-[140px]"><?php echo $authNama; ?></span>
+                        <span class="px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-[11px] font-bold uppercase tracking-wide"><?php echo $authRole; ?></span>
+                    </div>
+                    <button id="btn-logout" type="button" aria-label="Logout dari sistem"
+                        class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:bg-[#FEE2E2] transition-colors">
+                        <i data-lucide="log-out" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
             </div>
         </div>
 

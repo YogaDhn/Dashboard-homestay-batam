@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/auth.php';
+
+$authUser = requireApiLogin();
 
 date_default_timezone_set('Asia/Jakarta');
 
@@ -858,12 +861,13 @@ try {
                 if ($neededByMaterial !== []) {
                     $stmtSmIns = $pdo->prepare("
                         INSERT INTO stock_movements (material_id, tanggal, tipe, qty, sumber, ref_id, keterangan, user_id)
-                        VALUES (?, NOW(), 'OUT', ?, 'Pemakaian', ?, ?, NULL)
+                        VALUES (?, NOW(), 'OUT', ?, 'Pemakaian', ?, ?, ?)
                     ");
                     $ket = "Amenities reservasi #$reservationId";
+                    $authUserId = isset($authUser['user_id']) ? (int) $authUser['user_id'] : null;
                     foreach ($neededByMaterial as $mid => $qtyOut) {
                         if ($qtyOut > 0) {
-                            $stmtSmIns->execute([$mid, $qtyOut, $reservationId, $ket]);
+                            $stmtSmIns->execute([$mid, $qtyOut, $reservationId, $ket, $authUserId]);
                         }
                     }
                 }

@@ -7,6 +7,12 @@
 $currentPage = $currentPage ?? 'dashboard';
 $isDashboard = $currentPage === 'dashboard';
 $isBookingErp = $currentPage === 'booking_erp';
+$authUser = $authUser ?? (function_exists('currentUser') ? currentUser() : null);
+$authNama = htmlspecialchars((string) ($authUser['nama'] ?? 'Admin Operasional'), ENT_QUOTES, 'UTF-8');
+$authRole = htmlspecialchars((string) ($authUser['role'] ?? 'admin'), ENT_QUOTES, 'UTF-8');
+$rawParts = preg_split('/\s+/', trim((string) ($authUser['nama'] ?? 'HB'))) ?: ['HB'];
+$initials = strtoupper(substr($rawParts[0], 0, 1) . (isset($rawParts[1]) ? substr($rawParts[1], 0, 1) : substr($rawParts[0], 1, 1)));
+$authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES, 'UTF-8');
 ?>
 <!-- Backdrop mobile sidebar -->
 <div id="mobile-sidebar-backdrop" class="fixed inset-0 z-40 bg-slate-900/50 hidden lg:hidden" aria-hidden="true"></div>
@@ -19,11 +25,12 @@ $isBookingErp = $currentPage === 'booking_erp';
         <div class="flex items-center justify-between gap-3 pb-5 border-b border-[#E2E8F0]">
             <div class="flex items-center gap-3 min-w-0">
                 <div class="w-11 h-11 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] text-[#1E40AF] font-bold text-sm flex items-center justify-center shrink-0" aria-hidden="true">
-                    HB
+                    <?php echo $authInitials; ?>
                 </div>
                 <div class="min-w-0">
                     <p class="text-xs font-medium text-[#475569] truncate">ERP Homestay Batam</p>
-                    <p class="text-sm font-bold text-[#0F172A] truncate">Admin Operasional</p>
+                    <p class="text-sm font-bold text-[#0F172A] truncate"><?php echo $authNama; ?></p>
+                    <p class="text-[11px] font-semibold text-[#1E40AF] uppercase tracking-wide truncate"><?php echo $authRole; ?></p>
                 </div>
             </div>
             <button id="btn-close-sidebar" type="button" aria-label="Tutup menu navigasi"

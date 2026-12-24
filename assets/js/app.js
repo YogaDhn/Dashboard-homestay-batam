@@ -168,6 +168,10 @@
             const qs = buildQueryParams();
             const url = 'api/dashboard_data.php' + (qs ? '?' + qs : '');
             const response = await fetch(url, { cache: 'no-store' });
+            if (response.status === 401) {
+                window.location.href = 'login.php';
+                return;
+            }
             const payload = await response.json();
 
             if (!response.ok || payload.status !== 'ok') {
@@ -1616,12 +1620,54 @@
         }
     }
 
-    function triggerCsvDownload(dataset) {
+    async function triggerCsvDownload(dataset) {
         const qs = buildQueryParams({
             dataset: dataset,
             search: state.searchQuery.trim(),
         });
-        window.location.href = `api/export_csv.php?${qs}`;
+        try {
+            const response = await fetch(`api/export_csv.php?${qs}`, { cache: 'no-store' });
+            if (response.status === 401) {
+                window.location.href = 'login.php';
+                return;
+            }
+            if (!response.ok) {
+                throw new Error('Gagal mengunduh file CSV.');
+            }
+            const blob = await response.blob();
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const match = disposition.match(/filename="([^"]+)"/);
+            const filename = match ? match[1] : `erp_homestay_${dataset}.csv`;
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+            setErrorState(true, err.message);
+        }
+    }
+
+    async function handleLogout(btnEl) {
+        if (btnEl) btnEl.disabled = true;
+        try {
+            const res = await fetch('api/logout.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!res.ok) {
+                throw new Error('Logout gagal pada server.');
+            }
+            window.location.replace('login.php');
+        } catch (err) {
+            if (btnEl) btnEl.disabled = false;
+            setErrorState(true, err.message || 'Gagal melakukan logout.');
+        }
     }
 
     function resetAllFilters() {
@@ -1703,9 +1749,16 @@
             if (btn) btn.addEventListener('click', resetAllFilters);
         });
 
-        // Refresh & Retry
+        // Refresh, Retry & Logout
         document.getElementById('btn-refresh-data').addEventListener('click', fetchDashboardData);
         document.getElementById('btn-retry-connection').addEventListener('click', fetchDashboardData);
+        const btnLogout = document.getElementById('btn-logout');
+        if (btnLogout) {
+            btnLogout.addEventListener('click', (e) => {
+                e.preventDefault();
+                handleLogout(btnLogout);
+            });
+        }
 
         // Chart Type Switchers
         document.querySelectorAll('[data-chart-switch]').forEach((btn) => {

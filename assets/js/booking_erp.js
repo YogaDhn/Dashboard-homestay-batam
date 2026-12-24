@@ -121,6 +121,19 @@
         if (panel) panel.classList.add('hidden');
     }
 
+    async function apiFetchJson(url, options = {}, defaultErrMsg = 'Gagal memproses permintaan ERP.') {
+        const res = await fetch(url, options);
+        if (res.status === 401) {
+            window.location.href = 'login.php';
+            throw new Error('Sesi Anda telah berakhir. Mengalihkan ke halaman login...');
+        }
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+            throw new Error(data.message || defaultErrMsg);
+        }
+        return data;
+    }
+
     async function fetchBookings() {
         const loading = document.getElementById('erp-loading-state');
         const hkLoading = document.getElementById('hk-loading-state');
@@ -130,11 +143,11 @@
 
         try {
             hideErrorBanner();
-            const res = await fetch('api/booking_crud.php?action=list', { cache: 'no-store' });
-            const payload = await res.json();
-            if (!res.ok || payload.status !== 'ok') {
-                throw new Error(payload.message || 'Gagal memuat data booking ERP.');
-            }
+            const payload = await apiFetchJson(
+                'api/booking_crud.php?action=list',
+                { cache: 'no-store' },
+                'Gagal memuat data booking ERP.'
+            );
 
             state.bookings = payload.bookings || [];
             state.pipelineCounts = payload.pipeline_counts || {};
@@ -456,19 +469,19 @@
 
         try {
             hideErrorBanner();
-            const res = await fetch('api/booking_crud.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'update_room_status',
-                    room_id: roomId,
-                    status_kamar: newStatus,
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok || data.status !== 'ok') {
-                throw new Error(data.message || 'Gagal memperbarui status fisik kamar.');
-            }
+            const data = await apiFetchJson(
+                'api/booking_crud.php',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'update_room_status',
+                        room_id: roomId,
+                        status_kamar: newStatus,
+                    }),
+                },
+                'Gagal memperbarui status fisik kamar.'
+            );
 
             if (data.room_status_overview) {
                 state.roomOverview = data.room_status_overview;
@@ -777,11 +790,7 @@
         try {
             const excludeId = state.editingId || 0;
             const url = `api/booking_crud.php?action=availability&check_in=${encodeURIComponent(checkIn)}&check_out=${encodeURIComponent(checkOut)}&exclude_id=${excludeId}`;
-            const res = await fetch(url, { cache: 'no-store' });
-            const payload = await res.json();
-            if (!res.ok || payload.status !== 'ok') {
-                throw new Error(payload.message || 'Gagal cek ketersediaan kamar.');
-            }
+            const payload = await apiFetchJson(url, { cache: 'no-store' }, 'Gagal cek ketersediaan kamar.');
 
             state.availabilityRooms = payload.rooms || [];
             state.availabilityNights = Number(payload.lama_menginap) || 0;
@@ -942,15 +951,15 @@
         };
 
         try {
-            const res = await fetch('api/booking_crud.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
-            const data = await res.json();
-            if (!res.ok || data.status !== 'ok') {
-                throw new Error(data.message || 'Gagal menyimpan booking.');
-            }
+            const data = await apiFetchJson(
+                'api/booking_crud.php',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                },
+                'Gagal menyimpan booking.'
+            );
             closeBookingFormModal();
             showToast(data.message);
             await fetchBookings();
@@ -963,20 +972,20 @@
     async function runTransition(reservationId, targetStage, extra = {}) {
         try {
             hideErrorBanner();
-            const res = await fetch('api/booking_crud.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'transition',
-                    reservation_id: reservationId,
-                    target_stage: targetStage,
-                    ...extra,
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok || data.status !== 'ok') {
-                throw new Error(data.message || 'Transisi status gagal.');
-            }
+            const data = await apiFetchJson(
+                'api/booking_crud.php',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'transition',
+                        reservation_id: reservationId,
+                        target_stage: targetStage,
+                        ...extra,
+                    }),
+                },
+                'Transisi status gagal.'
+            );
             showToast(data.message);
             await fetchBookings();
         } catch (err) {
@@ -1025,15 +1034,15 @@
         if (!state.deleteTargetId) return;
         const targetId = state.deleteTargetId;
         try {
-            const res = await fetch('api/booking_crud.php', {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'delete', reservation_id: targetId }),
-            });
-            const data = await res.json();
-            if (!res.ok || data.status !== 'ok') {
-                throw new Error(data.message || 'Gagal menghapus booking.');
-            }
+            const data = await apiFetchJson(
+                'api/booking_crud.php',
+                {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'delete', reservation_id: targetId }),
+                },
+                'Gagal menghapus booking.'
+            );
             closeDeleteModal();
             showToast(data.message);
             await fetchBookings();
@@ -1159,6 +1168,29 @@
         document.getElementById('btn-refresh-erp').addEventListener('click', fetchBookings);
         document.getElementById('btn-erp-retry').addEventListener('click', fetchBookings);
         document.getElementById('btn-close-toast').addEventListener('click', () => document.getElementById('erp-toast').classList.add('hidden'));
+
+        const btnLogout = document.getElementById('btn-logout');
+        if (btnLogout) {
+            btnLogout.addEventListener('click', async (e) => {
+                e.preventDefault();
+                btnLogout.disabled = true;
+                try {
+                    const res = await fetch('api/logout.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (!res.ok) {
+                        throw new Error('Logout gagal pada server.');
+                    }
+                    window.location.replace('login.php');
+                } catch (err) {
+                    btnLogout.disabled = false;
+                    showErrorBanner(err.message || 'Gagal melakukan logout.');
+                }
+            });
+        }
 
         // Workspace Tab Switcher & Housekeeping Controls
         document.querySelectorAll('[data-workspace-tab]').forEach((btn) => {

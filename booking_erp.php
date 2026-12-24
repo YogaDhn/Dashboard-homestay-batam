@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/includes/auth.php';
+requirePageLogin('login.php');
+$authUser = currentUser();
+
 $currentPage = 'booking_erp';
 $headerContextLabel = 'Operasional ERP - Siklus Booking Kamar';
 $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
@@ -37,9 +41,9 @@ $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
             }
         };
     </script>
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (string) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
-    <script src="assets/js/booking_erp.js" defer></script>
+    <script src="assets/js/booking_erp.js?v=<?php echo (string) filemtime(__DIR__ . '/assets/js/booking_erp.js'); ?>" defer></script>
 </head>
 <body class="bg-[#F8FAFC] text-[#0F172A] min-h-screen">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-[#2563EB] focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:font-semibold">
