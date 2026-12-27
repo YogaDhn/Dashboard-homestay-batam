@@ -86,7 +86,7 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                         class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-between gap-2 shadow-sm transition-colors">
                         <span class="inline-flex items-center gap-2.5 truncate">
                             <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-                            <span class="truncate">Booking Kamar (CRUD)</span>
+                            <span class="truncate">Booking Kamar</span>
                         </span>
                         <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
                     </a>
@@ -100,6 +100,12 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                             class="nav-pill nav-pill-active">
                             <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
                             <span class="truncate">Overview</span>
+                        </button>
+                        <button type="button" role="tab" id="nav-tab-keuangan" data-tab="keuangan" aria-selected="false"
+                            class="nav-pill">
+                            <i data-lucide="wallet" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                            <span class="truncate flex-1">Keuangan &amp; Piutang</span>
+                            <span id="sidebar-piutang-badge" class="hidden px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold tabular-nums">0</span>
                         </button>
                         <button type="button" role="tab" id="nav-tab-pendapatan" data-tab="pendapatan" aria-selected="false"
                             class="nav-pill">
@@ -274,6 +280,28 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
 
                     <!-- Global Filter Bar -->
                     <div id="global-filter-bar" class="flex flex-wrap items-end gap-3 pt-1">
+                        <div>
+                            <span class="block text-xs font-semibold text-[#475569] mb-1">Periode Cepat</span>
+                            <div class="inline-flex flex-wrap items-center gap-1 bg-[#F8FAFC] border border-[#E2E8F0] p-1 rounded-xl" role="group" aria-label="Pilih filter periode cepat">
+                                <button type="button" data-periode-filter="all" aria-pressed="true"
+                                    class="periode-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold">
+                                    Semua
+                                </button>
+                                <button type="button" data-periode-filter="today" aria-pressed="false"
+                                    class="periode-btn min-h-[36px] px-3 py-1.5 rounded-lg text-[#475569] hover:text-[#0F172A] text-xs font-semibold">
+                                    Hari Ini
+                                </button>
+                                <button type="button" data-periode-filter="month" aria-pressed="false"
+                                    class="periode-btn min-h-[36px] px-3 py-1.5 rounded-lg text-[#475569] hover:text-[#0F172A] text-xs font-semibold">
+                                    Bulan Ini
+                                </button>
+                                <button type="button" data-periode-filter="year" aria-pressed="false"
+                                    class="periode-btn min-h-[36px] px-3 py-1.5 rounded-lg text-[#475569] hover:text-[#0F172A] text-xs font-semibold">
+                                    Tahun Ini
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="w-full sm:w-auto sm:min-w-[130px]">
                             <label for="filter-tahun" class="block text-xs font-semibold text-[#475569] mb-1">Tahun</label>
                             <select id="filter-tahun" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl text-[#0F172A] font-medium">
@@ -438,7 +466,18 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                             </div>
 
                             <!-- Mini-KPI di Bawah Hero -->
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[#E2E8F0]">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-4 border-t border-[#E2E8F0]">
+                                <div class="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] px-4 py-3 flex flex-col justify-between">
+                                    <div>
+                                        <p class="text-xs font-semibold text-[#1E40AF]">Pemasukan Hari Ini</p>
+                                        <p id="kpi-pemasukan-hari-ini" class="mt-1 text-lg font-extrabold text-[#0F172A] tabular-nums">Rp 0</p>
+                                        <p id="kpi-pemasukan-hari-ini-note" class="text-xs text-[#475569] tabular-nums">0 transaksi bayar</p>
+                                    </div>
+                                    <button type="button" data-action="switch-tab" data-target="keuangan"
+                                        class="mt-1.5 text-left text-[11px] font-bold text-[#1E40AF] hover:underline">
+                                        Lihat Keuangan Harian
+                                    </button>
+                                </div>
                                 <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-4 py-3">
                                     <p class="text-xs font-medium text-[#475569]">Malam Terjual</p>
                                     <p id="kpi-total-malam" class="mt-1 text-lg font-extrabold text-[#0F172A] tabular-nums">0 Malam</p>
@@ -578,6 +617,56 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                                 </div>
                                 <p id="ov-room-count-Maintenance" class="mt-1.5 text-2xl font-extrabold text-[#0F172A] tabular-nums">0 Kamar</p>
                                 <p id="ov-room-list-Maintenance" class="mt-1 text-xs text-[#991B1B] font-medium truncate">Memuat...</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SEKSI 1C: RINGKASAN AKTIVITAS TAMU HARI INI (Check-In, Check-Out, Booking Hari Ini) -->
+                    <section data-section-tabs="overview" aria-label="Ringkasan Tamu Hari Ini" class="card-surface p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">Aktivitas Tamu Hari Ini</h2>
+                                    <span id="today-date-badge" class="px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold tabular-nums">
+                                        Hari Ini
+                                    </span>
+                                </div>
+                                <p class="text-xs text-[#475569] mt-0.5">
+                                    Monitoring jadwal Tamu Check-In, status Check-Out hari ini, dan Booking dengan jadwal kedatangan hari ini
+                                </p>
+                            </div>
+                            <a href="booking_erp.php"
+                                class="min-h-[44px] px-4 py-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#DBEAFE] transition-colors shrink-0">
+                                <span>Proses Check-In / Out</span>
+                            </a>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                            <!-- Check-In Hari Ini -->
+                            <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col gap-3">
+                                <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+                                    <h3 class="text-sm font-bold text-[#0F172A]">Tamu Check-In Hari Ini</h3>
+                                    <span id="today-checkin-count" class="px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-xs font-extrabold tabular-nums">0</span>
+                                </div>
+                                <div id="today-checkin-list" class="space-y-2.5 text-xs"></div>
+                            </div>
+
+                            <!-- Check-Out Hari Ini -->
+                            <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col gap-3">
+                                <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+                                    <h3 class="text-sm font-bold text-[#0F172A]">Tamu Check-Out Hari Ini</h3>
+                                    <span id="today-checkout-count" class="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] text-xs font-extrabold tabular-nums">0</span>
+                                </div>
+                                <div id="today-checkout-list" class="space-y-2.5 text-xs"></div>
+                            </div>
+
+                            <!-- Booking Hari Ini -->
+                            <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col gap-3">
+                                <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+                                    <h3 class="text-sm font-bold text-[#0F172A]">Tamu Booking Hari Ini</h3>
+                                    <span id="today-booking-count" class="px-2.5 py-0.5 rounded-md bg-[#DCFCE7] text-[#15803D] text-xs font-extrabold tabular-nums">0</span>
+                                </div>
+                                <div id="today-booking-list" class="space-y-2.5 text-xs"></div>
                             </div>
                         </div>
                     </section>
@@ -730,8 +819,188 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                         <div id="amenities-cards-grid" class="grid grid-cols-1 md:grid-cols-3 gap-5"></div>
                     </section>
 
+                    <!-- SEKSI 4B: MODUL KEUANGAN, LAPORAN HARIAN, INVOICE & PIUTANG CHECK-OUT -->
+                    <section data-section-tabs="keuangan" class="hidden space-y-6" aria-label="Keuangan, Laporan Harian, Invoice dan Piutang">
+                        <!-- Toast Notifikasi Keuangan -->
+                        <div id="finance-toast" role="status" aria-live="polite"
+                            class="hidden card-highlight-blue p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-start sm:items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0" aria-hidden="true">
+                                    <i data-lucide="check-circle-2" class="w-5 h-5 text-white"></i>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-semibold text-[#DBEAFE]">Transaksi Keuangan Tersimpan</p>
+                                    <p id="finance-toast-message" class="text-sm font-bold text-white"></p>
+                                </div>
+                            </div>
+                            <button id="btn-close-finance-toast" type="button" aria-label="Tutup notifikasi keuangan"
+                                class="min-w-[40px] min-h-[40px] rounded-xl bg-white/15 text-white inline-flex items-center justify-center hover:bg-white/25 shrink-0">
+                                <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+                            </button>
+                        </div>
+
+                        <!-- 4 KPI Keuangan Periode Aktif -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                            <article class="card-surface p-5">
+                                <p class="text-xs font-semibold text-[#1E40AF]">Total Pemasukan Pembayaran</p>
+                                <p id="fin-kpi-pemasukan" class="mt-2 text-2xl font-extrabold text-[#0F172A] tabular-nums">Rp 0</p>
+                                <p id="fin-kpi-pemasukan-note" class="mt-1 text-xs text-[#475569]">Berdasarkan tanggal bayar aktual</p>
+                            </article>
+                            <article class="card-surface p-5">
+                                <p class="text-xs font-semibold text-[#475569]">Pengeluaran Pembelian (PO)</p>
+                                <p id="fin-kpi-pengeluaran" class="mt-2 text-2xl font-extrabold text-[#0F172A] tabular-nums">Rp 0</p>
+                                <p class="mt-1 text-xs text-[#475569]">Purchase Order aktif non-Batal</p>
+                            </article>
+                            <article class="card-surface p-5">
+                                <p class="text-xs font-semibold text-[#475569]">Selisih Kas Bersih</p>
+                                <p id="fin-kpi-selisih" class="mt-2 text-2xl font-extrabold text-[#15803D] tabular-nums">Rp 0</p>
+                                <p class="mt-1 text-xs text-[#475569]">Pemasukan dikurangi pengeluaran PO</p>
+                            </article>
+                            <article class="card-surface border-[#FDE68A] bg-[#FFFBEB]/60 p-5">
+                                <p class="text-xs font-bold text-[#92400E]">Piutang Check-Out Belum Lunas</p>
+                                <p id="fin-kpi-piutang" class="mt-2 text-2xl font-extrabold text-[#B91C1C] tabular-nums">Rp 0</p>
+                                <p id="fin-kpi-piutang-note" class="mt-1 text-xs font-medium text-[#92400E]">0 tamu check-out belum lunas</p>
+                            </article>
+                        </div>
+
+                        <!-- Laporan Harian & Rekap Keuangan per Hari -->
+                        <article class="card-surface p-5 sm:p-6 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+                                <div>
+                                    <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">Laporan Harian &amp; Rekap Keuangan per Hari</h2>
+                                    <p class="text-xs text-[#475569]">Sumber: <code class="font-mono">v_revisi_keuangan_harian</code> (pemasukan per tanggal bayar, pengeluaran PO, dan selisih kas harian)</p>
+                                </div>
+                                <button type="button" id="btn-export-keuangan-csv"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold inline-flex items-center gap-2 hover:bg-[#DBEAFE] shrink-0">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4" aria-hidden="true"></i>
+                                    <span>Export CSV Laporan Harian</span>
+                                </button>
+                            </div>
+
+                            <div id="fin-daily-table-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                                <table class="bi-table w-full text-left border-collapse">
+                                    <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569] uppercase tracking-wide">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3">Tanggal</th>
+                                            <th scope="col" class="px-4 py-3">Transaksi Masuk</th>
+                                            <th scope="col" class="px-4 py-3">Pemasukan Harian</th>
+                                            <th scope="col" class="px-4 py-3">PO Aktif</th>
+                                            <th scope="col" class="px-4 py-3">Pengeluaran PO</th>
+                                            <th scope="col" class="px-4 py-3">Selisih Kas Harian</th>
+                                            <th scope="col" class="px-4 py-3 text-right">Rincian</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fin-daily-tbody" class="divide-y divide-[#E2E8F0] text-sm bg-white"></tbody>
+                                </table>
+                            </div>
+                            <div id="fin-daily-empty" class="hidden py-8 text-center text-xs text-[#475569] bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+                                Belum ada catatan pemasukan atau pengeluaran PO pada filter periode ini.
+                            </div>
+                        </article>
+
+                        <!-- Piutang Check-Out (Sisa Tagihan > 0 saat/lewat Check-Out) -->
+                        <article class="card-surface p-5 sm:p-6 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+                                <div>
+                                    <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">Daftar Piutang Check-Out</h2>
+                                    <p class="text-xs text-[#475569]">
+                                        Definisi: tamu yang sudah check-out (atau melewati jadwal check-out) dengan sisa tagihan &gt; Rp 0 / belum lunas.
+                                    </p>
+                                </div>
+                                <span id="fin-piutang-badge" class="px-3 py-1 rounded-lg bg-[#FEE2E2] text-[#B91C1C] text-xs font-bold tabular-nums self-start sm:self-center">
+                                    0 Tagihan Belum Lunas
+                                </span>
+                            </div>
+
+                            <div id="fin-piutang-table-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                                <table class="bi-table w-full text-left border-collapse">
+                                    <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569] uppercase tracking-wide">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3">Invoice / Res</th>
+                                            <th scope="col" class="px-4 py-3">Tamu &amp; Kontak</th>
+                                            <th scope="col" class="px-4 py-3">Kamar &amp; Check-Out</th>
+                                            <th scope="col" class="px-4 py-3">Kategori</th>
+                                            <th scope="col" class="px-4 py-3">Total / Dibayar</th>
+                                            <th scope="col" class="px-4 py-3">Sisa Tagihan</th>
+                                            <th scope="col" class="px-4 py-3 text-right">Aksi Pelunasan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fin-piutang-tbody" class="divide-y divide-[#E2E8F0] text-sm bg-white"></tbody>
+                                </table>
+                            </div>
+                            <div id="fin-piutang-empty" class="hidden py-8 text-center text-xs text-[#15803D] font-semibold bg-[#DCFCE7]/40 rounded-xl border border-[#BBF7D0]">
+                                Seluruh tagihan check-out sudah lunas (Rp 0 piutang).
+                            </div>
+                        </article>
+
+                        <!-- Daftar Seluruh Invoice Reservasi -->
+                        <article class="card-surface p-5 sm:p-6 space-y-4">
+                            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+                                <div>
+                                    <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">Daftar Invoice &amp; Tagihan Tamu</h2>
+                                    <p class="text-xs text-[#475569]">Terhubung dengan reservasi, kamar, biaya folio tambahan, dan riwayat pembayaran</p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <label for="fin-invoice-status-filter" class="sr-only">Filter status bayar invoice</label>
+                                    <select id="fin-invoice-status-filter" class="min-h-[44px] px-3 py-2 text-xs font-semibold bg-white border border-[#E2E8F0] rounded-xl text-[#0F172A]">
+                                        <option value="all">Semua Status Bayar</option>
+                                        <option value="unpaid">Belum Lunas &amp; Sebagian</option>
+                                        <option value="Lunas">Lunas Saja</option>
+                                    </select>
+                                    <label for="fin-invoice-search" class="sr-only">Cari invoice atau tamu</label>
+                                    <input id="fin-invoice-search" type="search" placeholder="Cari tamu, kamar, #Inv..."
+                                        class="min-h-[44px] px-3.5 py-2 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] placeholder-[#475569]">
+                                </div>
+                            </div>
+
+                            <div id="fin-invoice-table-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                                <table class="bi-table w-full text-left border-collapse">
+                                    <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569] uppercase tracking-wide">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3">Invoice</th>
+                                            <th scope="col" class="px-4 py-3">Tamu &amp; Kamar</th>
+                                            <th scope="col" class="px-4 py-3">Rincian (Kamar + Folio)</th>
+                                            <th scope="col" class="px-4 py-3">Total / Dibayar / Sisa</th>
+                                            <th scope="col" class="px-4 py-3">Status</th>
+                                            <th scope="col" class="px-4 py-3 text-right">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fin-invoice-tbody" class="divide-y divide-[#E2E8F0] text-sm bg-white"></tbody>
+                                </table>
+                            </div>
+                            <div id="fin-invoice-empty" class="hidden py-8 text-center text-xs text-[#475569] bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+                                Tidak ada data invoice yang cocok dengan filter ini.
+                            </div>
+                        </article>
+
+                        <!-- Riwayat Pembayaran Masuk (invoice_payments) -->
+                        <article class="card-surface p-5 sm:p-6 space-y-4">
+                            <div class="pb-3 border-b border-[#E2E8F0]">
+                                <h2 class="text-base font-bold text-[#0F172A]">Riwayat Pembayaran Masuk</h2>
+                                <p class="text-xs text-[#475569]">Catatan transaksi dari tabel <code class="font-mono">invoice_payments</code> yang membentuk Pemasukan Harian</p>
+                            </div>
+                            <div id="fin-payments-table-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                                <table class="bi-table w-full text-left border-collapse">
+                                    <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569] uppercase tracking-wide">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3">Tanggal Bayar</th>
+                                            <th scope="col" class="px-4 py-3">Invoice / Tamu</th>
+                                            <th scope="col" class="px-4 py-3">Metode</th>
+                                            <th scope="col" class="px-4 py-3">Nominal</th>
+                                            <th scope="col" class="px-4 py-3">Keterangan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fin-payments-tbody" class="divide-y divide-[#E2E8F0] text-sm bg-white"></tbody>
+                                </table>
+                            </div>
+                            <div id="fin-payments-empty" class="hidden py-8 text-center text-xs text-[#475569] bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+                                Belum ada catatan pembayaran masuk pada periode yang dipilih.
+                            </div>
+                        </article>
+                    </section>
+
                     <!-- SEKSI 5: TABEL INTERAKTIF DETAIL (Live Search, Sort, Pagination, Modal Drawer) -->
-                    <section id="interactive-tables-section" class="card-surface p-5 sm:p-6">
+                    <section id="interactive-tables-section" data-section-tabs="overview,pendapatan,pengadaan,katalog" class="card-surface p-5 sm:p-6">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
                             <div>
                                 <h2 class="text-lg font-bold text-[#0F172A]">Eksplorasi Data Transaksi &amp; Master</h2>
@@ -862,6 +1131,85 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                     </section>
                 </div>
             </main>
+        </div>
+    </div>
+
+    <!-- Modal Catat Pembayaran / Pelunasan Invoice & Piutang -->
+    <div id="finance-payment-modal" class="fixed inset-0 z-[60] hidden overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="fin-pay-modal-title">
+        <div class="min-h-screen px-4 py-8 flex items-center justify-center bg-slate-900/50">
+            <div class="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-semibold text-[#1E40AF]">Pelunasan &amp; Pembayaran Invoice</p>
+                        <h2 id="fin-pay-modal-title" class="text-lg font-bold text-[#0F172A]">Catat Pembayaran</h2>
+                    </div>
+                    <button type="button" id="btn-close-fin-pay" aria-label="Tutup modal pembayaran"
+                        class="min-w-[44px] min-h-[44px] rounded-xl border border-[#E2E8F0] text-[#475569] hover:bg-slate-100 inline-flex items-center justify-center">
+                        <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <form id="finance-payment-form" class="space-y-4">
+                    <input type="hidden" id="fin-pay-invoice-id" value="">
+                    <div id="fin-pay-error" class="hidden rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-semibold text-[#B91C1C]" role="alert"></div>
+
+                    <div class="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] p-3.5 space-y-1">
+                        <p id="fin-pay-guest-info" class="text-xs font-bold text-[#1E40AF]">-</p>
+                        <div class="flex items-center justify-between text-xs text-[#475569]">
+                            <span>Sisa Tagihan Saat Ini</span>
+                            <span id="fin-pay-sisa-label" class="text-base font-extrabold text-[#B91C1C] tabular-nums">Rp 0</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="fin-pay-amount" class="block text-xs font-semibold text-[#475569]">Nominal Pembayaran (Rp) *</label>
+                            <button type="button" id="btn-fin-pay-full" class="text-xs font-bold text-[#2563EB] hover:underline">Isi Lunas Penuh</button>
+                        </div>
+                        <input id="fin-pay-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="Contoh: 500000" required
+                            class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl tabular-nums font-bold text-[#0F172A]">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="fin-pay-date" class="block text-xs font-semibold text-[#475569] mb-1">Tanggal Bayar *</label>
+                            <input id="fin-pay-date" type="date" required
+                                class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl tabular-nums">
+                        </div>
+                        <div>
+                            <label for="fin-pay-method" class="block text-xs font-semibold text-[#475569] mb-1">Metode Bayar *</label>
+                            <select id="fin-pay-method" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl font-medium text-[#0F172A]">
+                                <option value="Tunai">Tunai</option>
+                                <option value="Transfer Bank">Transfer Bank</option>
+                                <option value="QRIS">QRIS</option>
+                                <option value="Kartu Debit/Kredit">Kartu Debit/Kredit</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="fin-pay-note" class="block text-xs font-semibold text-[#475569] mb-1">Keterangan</label>
+                        <input id="fin-pay-note" type="text" placeholder="Contoh: Pelunasan check-out via transfer"
+                            class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl text-[#0F172A]">
+                    </div>
+
+                    <label class="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
+                        <input id="fin-pay-post" type="checkbox" checked class="w-4 h-4 rounded text-[#2563EB]">
+                        <span>Posting status dokumen menjadi Posted</span>
+                    </label>
+
+                    <div class="flex items-center justify-end gap-2 pt-2">
+                        <button type="button" id="btn-cancel-fin-pay"
+                            class="min-h-[44px] px-4 py-2 rounded-xl border border-[#E2E8F0] text-sm font-semibold text-[#0F172A]">
+                            Batal
+                        </button>
+                        <button type="submit" id="btn-submit-fin-pay"
+                            class="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] text-white text-sm font-bold hover:bg-[#166534]">
+                            Simpan Pembayaran
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 

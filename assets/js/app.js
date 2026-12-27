@@ -5,11 +5,15 @@
         activeTab: 'overview',
         activeTableTab: 'reservasi',
         filters: {
+            periode: 'all',
             tahun: '',
             bulan: '',
             tipe_kamar: '',
             status: '',
         },
+        financeInvoiceStatusFilter: 'all',
+        financeInvoiceSearch: '',
+        paymentTargetInvoice: null,
         searchQuery: '',
         sort: {
             reservasi: { key: 'check_in', dir: 'desc' },
@@ -47,6 +51,11 @@
         overview: {
             context: 'Business Intelligence - Semua Modul',
             heading: 'Overview Operasional Homestay',
+            defaultTable: null,
+        },
+        keuangan: {
+            context: 'Modul Keuangan, Laporan Harian & Piutang',
+            heading: 'Keuangan, Invoice & Piutang',
             defaultTable: null,
         },
         pendapatan: {
@@ -143,6 +152,7 @@
 
     function buildQueryParams(extra = {}) {
         const params = new URLSearchParams();
+        if (state.filters.periode && state.filters.periode !== 'all') params.set('periode', state.filters.periode);
         if (state.filters.tahun) params.set('tahun', state.filters.tahun);
         if (state.filters.bulan) params.set('bulan', state.filters.bulan);
         if (state.filters.tipe_kamar) params.set('tipe_kamar', state.filters.tipe_kamar);
@@ -278,15 +288,29 @@
         if (!state.data) return;
 
         renderSyncTimestamp();
+        renderPeriodButtons();
         renderActiveFilterChips();
         renderKpis();
+        renderTodaySummary();
         renderRoomReadiness();
+        renderFinanceSection();
         renderAlerts();
         renderAllCharts();
         renderAmenitiesCards();
         renderTables();
         applyActiveTabVisibility();
         renderIcons();
+    }
+
+    function renderPeriodButtons() {
+        document.querySelectorAll('[data-periode-filter]').forEach((btn) => {
+            const p = btn.getAttribute('data-periode-filter');
+            const active = state.filters.periode === p;
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            btn.className = active
+                ? 'periode-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold'
+                : 'periode-btn min-h-[36px] px-3 py-1.5 rounded-lg text-[#475569] hover:text-[#0F172A] text-xs font-semibold';
+        });
     }
 
     function renderSyncTimestamp() {
@@ -311,10 +335,17 @@
         if (!container || !resetBtn) return;
 
         const chips = [];
-        if (state.filters.tahun) {
+        if (state.filters.periode === 'today') {
+            chips.push({ key: 'periode', label: 'Periode: Hari Ini' });
+        } else if (state.filters.periode === 'month') {
+            chips.push({ key: 'periode', label: 'Periode: Bulan Ini' });
+        } else if (state.filters.periode === 'year') {
+            chips.push({ key: 'periode', label: 'Periode: Tahun Ini' });
+        }
+        if (state.filters.tahun && state.filters.periode !== 'today') {
             chips.push({ key: 'tahun', label: `Tahun: ${state.filters.tahun}` });
         }
-        if (state.filters.bulan) {
+        if (state.filters.bulan && state.filters.periode !== 'today') {
             const label = MONTH_NAMES[Number(state.filters.bulan)] || state.filters.bulan;
             chips.push({ key: 'bulan', label: `Bulan: ${label}` });
         }
@@ -346,8 +377,15 @@
         container.querySelectorAll('[data-clear-filter]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const key = btn.getAttribute('data-clear-filter');
-                if (key && Object.prototype.hasOwnProperty.call(state.filters, key)) {
+                if (key === 'periode') {
+                    state.filters.periode = 'all';
+                    state.filters.tahun = '';
+                    state.filters.bulan = '';
+                    state.pagination.page = 1;
+                    fetchDashboardData();
+                } else if (key && Object.prototype.hasOwnProperty.call(state.filters, key)) {
                     state.filters[key] = '';
+                    if (key === 'tahun' || key === 'bulan') state.filters.periode = 'all';
                     state.pagination.page = 1;
                     fetchDashboardData();
                 }
@@ -451,12 +489,40 @@
                         : priority.severity === 'success'
                         ? 'text-[#15803D] bg-[#DCFCE7]'
                         : 'text-[#1E40AF] bg-[#EFF6FF]';
+                const actionBtn =
+                    priority.action_type === 'tab'
+                        ? `<button type="button" data-alert-tab="${escapeHtml(priority.action_target)}" class="mt-2 inline-flex items-center text-xs font-bold text-[#2563EB] hover:underline">${escapeHtml(priority.action_label || 'Lihat Detail')} →</button>`
+                        : priority.action_type === 'href'
+                        ? `<a href="${escapeHtml(priority.action_target)}" class="mt-2 inline-flex items-center text-xs font-bold text-[#2563EB] hover:underline">${escapeHtml(priority.action_label || 'Buka Halaman')} →</a>`
+                        : '';
                 heroAlertEl.innerHTML = `
                     <span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold ${badgeColor}">${escapeHtml(priority.category)}</span>
                     <p class="text-xs font-bold text-[#0F172A] mt-1">${escapeHtml(priority.title)}</p>
                     <p class="text-xs text-[#475569] leading-relaxed">${escapeHtml(priority.message)}</p>
+                    ${actionBtn}
                 `;
             }
+        }
+
+        // Pemasukan Hari Ini KPI
+        const today = state.data.today_summary || {};
+        const todayIncomeEl = document.getElementById('kpi-pemasukan-hari-ini');
+        if (todayIncomeEl) {
+            animateCounter(todayIncomeEl, today.pemasukan_hari_ini || 0, formatRupiah);
+        }
+        const todayIncomeNoteEl = document.getElementById('kpi-pemasukan-hari-ini-note');
+        if (todayIncomeNoteEl) {
+            const cnt = Number(today.transaksi_masuk_hari_ini) || 0;
+            todayIncomeNoteEl.textContent = `${cnt} transaksi masuk (${formatDateId(today.tanggal || '')})`;
+        }
+
+        // Badge Piutang Sidebar
+        const finSummary = state.data.finance && state.data.finance.summary ? state.data.finance.summary : {};
+        const piutangBadge = document.getElementById('sidebar-piutang-badge');
+        if (piutangBadge) {
+            const pCount = Number(finSummary.jumlah_piutang_checkout) || 0;
+            piutangBadge.textContent = String(pCount);
+            piutangBadge.classList.toggle('hidden', pCount <= 0);
         }
 
         // Mutasi Ringkasan IN vs OUT
@@ -464,6 +530,640 @@
             `${formatRupiah(kpi.total_mutasi_masuk_nilai)} (${formatNumber(kpi.total_mutasi_masuk_qty)} unit)`;
         document.getElementById('mutasi-out-summary').textContent =
             `${formatRupiah(kpi.total_mutasi_keluar_nilai)} (${formatNumber(kpi.total_mutasi_keluar_qty)} unit)`;
+    }
+
+    function renderTodaySummary() {
+        const today = state.data && state.data.today_summary ? state.data.today_summary : null;
+        if (!today) return;
+
+        const dateBadge = document.getElementById('today-date-badge');
+        if (dateBadge) {
+            dateBadge.textContent = formatDateId(today.tanggal || '');
+        }
+
+        const checkins = today.checkin_hari_ini || [];
+        const checkouts = today.checkout_hari_ini || [];
+        const bookings = today.booking_hari_ini || [];
+
+        const ciCount = document.getElementById('today-checkin-count');
+        const coCount = document.getElementById('today-checkout-count');
+        const bkCount = document.getElementById('today-booking-count');
+        if (ciCount) ciCount.textContent = String(checkins.length);
+        if (coCount) coCount.textContent = String(checkouts.length);
+        if (bkCount) bkCount.textContent = String(bookings.length);
+
+        const ciList = document.getElementById('today-checkin-list');
+        if (ciList) {
+            ciList.innerHTML = checkins.length
+                ? checkins
+                      .map(
+                          (item) => `
+                        <div class="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-bold text-[#0F172A]">#${item.reservation_id} ${escapeHtml(item.nama_tamu)}</span>
+                                <span class="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1E40AF] font-bold">${escapeHtml(item.status_reservasi)}</span>
+                            </div>
+                            <p class="text-[#475569]">Kamar ${escapeHtml(item.no_kamar)} - s/d ${formatDateId(item.check_out)}</p>
+                        </div>`
+                      )
+                      .join('')
+                : `<p class="text-[#475569] bg-white border border-[#E2E8F0] rounded-lg p-3">Tidak ada jadwal check-in tamu untuk hari ini (${formatDateId(today.tanggal)}).</p>`;
+        }
+
+        const coList = document.getElementById('today-checkout-list');
+        if (coList) {
+            coList.innerHTML = checkouts.length
+                ? checkouts
+                      .map((item) => {
+                          const isDone = item.status_checkout_hari_ini === 'Sudah Check-out';
+                          const coBadge = isDone
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : 'bg-[#FEF3C7] text-[#92400E]';
+                          const payNote =
+                              item.sisa_piutang > 0
+                                  ? `<span class="font-bold text-[#B91C1C]">Belum Lunas: ${formatRupiah(item.sisa_piutang)}</span>`
+                                  : `<span class="font-semibold text-[#15803D]">${escapeHtml(item.status_bayar || 'Lunas')}</span>`;
+                          return `
+                            <div class="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-bold text-[#0F172A]">#${item.reservation_id} ${escapeHtml(item.nama_tamu)}</span>
+                                    <span class="px-2 py-0.5 rounded font-bold ${coBadge}">${escapeHtml(item.status_checkout_hari_ini)}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 text-[#475569]">
+                                    <span>Kamar ${escapeHtml(item.no_kamar)}</span>
+                                    ${payNote}
+                                </div>
+                            </div>`;
+                      })
+                      .join('')
+                : `<p class="text-[#475569] bg-white border border-[#E2E8F0] rounded-lg p-3">Tidak ada jadwal check-out tamu untuk hari ini (${formatDateId(today.tanggal)}).</p>`;
+        }
+
+        const bkList = document.getElementById('today-booking-list');
+        if (bkList) {
+            bkList.innerHTML = bookings.length
+                ? bookings
+                      .map(
+                          (item) => `
+                        <div class="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-bold text-[#0F172A]">#${item.reservation_id} ${escapeHtml(item.nama_tamu)}</span>
+                                <span class="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] font-bold">Booking</span>
+                            </div>
+                            <p class="text-[#475569]">Kamar ${escapeHtml(item.no_kamar)} - Tagihan ${formatRupiah(item.total_tagihan)}</p>
+                        </div>`
+                      )
+                      .join('')
+                : `<p class="text-[#475569] bg-white border border-[#E2E8F0] rounded-lg p-3">Tidak ada booking baru yang dijadwalkan masuk hari ini (${formatDateId(today.tanggal)}).</p>`;
+        }
+    }
+
+    function showFinanceToast(message) {
+        const box = document.getElementById('finance-toast');
+        const msg = document.getElementById('finance-toast-message');
+        if (!box || !msg) return;
+        msg.textContent = message;
+        box.classList.remove('hidden');
+        renderIcons();
+    }
+
+    function renderFinanceSection() {
+        const fin = state.data && state.data.finance ? state.data.finance : null;
+        if (!fin) return;
+
+        const sum = fin.summary || {};
+        const elPem = document.getElementById('fin-kpi-pemasukan');
+        const elPeng = document.getElementById('fin-kpi-pengeluaran');
+        const elSel = document.getElementById('fin-kpi-selisih');
+        const elPiu = document.getElementById('fin-kpi-piutang');
+        const elPiuNote = document.getElementById('fin-kpi-piutang-note');
+        const elPiuBadge = document.getElementById('fin-piutang-badge');
+
+        if (elPem) elPem.textContent = formatRupiah(sum.total_pemasukan || 0);
+        if (elPeng) elPeng.textContent = formatRupiah(sum.total_pengeluaran_po || 0);
+        if (elSel) {
+            const selVal = Number(sum.selisih_kas) || 0;
+            elSel.textContent = formatRupiah(selVal);
+            elSel.className = `mt-2 text-2xl font-extrabold tabular-nums ${selVal >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`;
+        }
+        if (elPiu) elPiu.textContent = formatRupiah(sum.total_piutang_checkout || 0);
+        if (elPiuNote) {
+            elPiuNote.textContent = `${sum.jumlah_piutang_checkout || 0} tamu check-out belum lunas`;
+        }
+        if (elPiuBadge) {
+            elPiuBadge.textContent = `${(fin.piutang_checkout || []).length} Tagihan Belum Lunas`;
+        }
+
+        // 1. Laporan Harian & Rekap Keuangan per Hari
+        const dailyRows = fin.keuangan_harian || [];
+        const dailyWrap = document.getElementById('fin-daily-table-wrap');
+        const dailyEmpty = document.getElementById('fin-daily-empty');
+        const dailyBody = document.getElementById('fin-daily-tbody');
+        if (dailyRows.length && dailyBody) {
+            dailyWrap.classList.remove('hidden');
+            dailyEmpty.classList.add('hidden');
+            dailyBody.innerHTML = dailyRows
+                .map((r) => {
+                    const selisihCls = r.selisih_kas_harian >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]';
+                    return `
+                        <tr class="hover:bg-[#F8FAFC]">
+                            <td class="px-4 py-3 font-bold text-[#0F172A] tabular-nums">${formatDateId(r.tanggal)}</td>
+                            <td class="px-4 py-3 tabular-nums">${r.jumlah_transaksi_masuk} bayar</td>
+                            <td class="px-4 py-3 font-bold text-[#15803D] tabular-nums">${formatRupiah(r.pemasukan_harian)}</td>
+                            <td class="px-4 py-3 tabular-nums">${r.jumlah_po_harian} PO</td>
+                            <td class="px-4 py-3 font-semibold text-[#92400E] tabular-nums">${formatRupiah(r.pengeluaran_po_harian)}</td>
+                            <td class="px-4 py-3 font-extrabold ${selisihCls} tabular-nums">${formatRupiah(r.selisih_kas_harian)}</td>
+                            <td class="px-4 py-3 text-right">
+                                <button type="button" data-daily-detail="${escapeHtml(r.tanggal)}"
+                                    class="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold hover:bg-[#DBEAFE]">
+                                    Rincian Hari
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                })
+                .join('');
+        } else if (dailyWrap && dailyEmpty) {
+            dailyWrap.classList.add('hidden');
+            dailyEmpty.classList.remove('hidden');
+        }
+
+        // 2. Daftar Piutang Check-Out
+        const piutangRows = fin.piutang_checkout || [];
+        const piuWrap = document.getElementById('fin-piutang-table-wrap');
+        const piuEmpty = document.getElementById('fin-piutang-empty');
+        const piuBody = document.getElementById('fin-piutang-tbody');
+        if (piutangRows.length && piuBody) {
+            piuWrap.classList.remove('hidden');
+            piuEmpty.classList.add('hidden');
+            piuBody.innerHTML = piutangRows
+                .map((p) => {
+                    const katCls =
+                        p.kategori_piutang === 'Piutang Check-out' || p.kategori_piutang === 'Lewat Jadwal Check-out'
+                            ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                            : 'bg-[#FEF3C7] text-[#92400E]';
+                    return `
+                        <tr class="hover:bg-[#F8FAFC]">
+                            <td class="px-4 py-3 font-bold tabular-nums">
+                                <div class="text-[#0F172A]">Inv #${p.invoice_id}</div>
+                                <div class="text-xs text-[#475569]">Res #${p.reservation_id} (${escapeHtml(p.invoice_status)})</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="font-bold text-[#0F172A]">${escapeHtml(p.nama_tamu)}</div>
+                                <div class="text-xs text-[#475569] tabular-nums">${escapeHtml(p.kontak || '-')}</div>
+                            </td>
+                            <td class="px-4 py-3 text-xs tabular-nums">
+                                <div class="font-bold text-[#1E40AF]">Kamar ${escapeHtml(p.no_kamar)}</div>
+                                <div class="text-[#475569]">Check-out: ${formatDateId(p.check_out)}</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="px-2.5 py-0.5 rounded-md text-xs font-bold ${katCls}">${escapeHtml(p.kategori_piutang)}</span>
+                            </td>
+                            <td class="px-4 py-3 text-xs tabular-nums">
+                                <div class="font-semibold text-[#0F172A]">Total: ${formatRupiah(p.total_invoice)}</div>
+                                <div class="text-[#15803D]">Dibayar: ${formatRupiah(p.total_dibayar)}</div>
+                            </td>
+                            <td class="px-4 py-3 font-extrabold text-[#B91C1C] tabular-nums">${formatRupiah(p.sisa_tagihan)}</td>
+                            <td class="px-4 py-3 text-right">
+                                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                    <button type="button" data-open-invoice-detail="${p.invoice_id}"
+                                        class="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-xs font-semibold hover:bg-[#DBEAFE]">
+                                        Detail
+                                    </button>
+                                    <button type="button" data-open-payment="${p.invoice_id}"
+                                        class="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#15803D] text-white text-xs font-bold hover:bg-[#166534]">
+                                        Bayar / Lunasi
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                })
+                .join('');
+        } else if (piuWrap && piuEmpty) {
+            piuWrap.classList.add('hidden');
+            piuEmpty.classList.remove('hidden');
+        }
+
+        // 3. Daftar Seluruh Invoice
+        renderFinanceInvoicesTable();
+
+        // 4. Riwayat Pembayaran Masuk
+        const payRows = fin.pembayaran_terbaru || [];
+        const payWrap = document.getElementById('fin-payments-table-wrap');
+        const payEmpty = document.getElementById('fin-payments-empty');
+        const payBody = document.getElementById('fin-payments-tbody');
+        if (payRows.length && payBody) {
+            payWrap.classList.remove('hidden');
+            payEmpty.classList.add('hidden');
+            payBody.innerHTML = payRows
+                .map(
+                    (pay) => `
+                    <tr class="hover:bg-[#F8FAFC]">
+                        <td class="px-4 py-3 font-semibold text-[#0F172A] tabular-nums">${formatDateId(pay.tanggal_bayar)}</td>
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-[#0F172A]">Inv #${pay.invoice_id} - ${escapeHtml(pay.nama_tamu)}</div>
+                            <div class="text-xs text-[#475569]">Res #${pay.reservation_id} (${escapeHtml(pay.status_bayar)})</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <span class="px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E40AF] text-xs font-bold">${escapeHtml(pay.metode_bayar)}</span>
+                        </td>
+                        <td class="px-4 py-3 font-bold text-[#15803D] tabular-nums">${formatRupiah(pay.jumlah_bayar)}</td>
+                        <td class="px-4 py-3 text-xs text-[#475569]">${escapeHtml(pay.keterangan || '-')}</td>
+                    </tr>`
+                )
+                .join('');
+        } else if (payWrap && payEmpty) {
+            payWrap.classList.add('hidden');
+            payEmpty.classList.remove('hidden');
+        }
+    }
+
+    function renderFinanceInvoicesTable() {
+        const fin = state.data && state.data.finance ? state.data.finance : null;
+        if (!fin) return;
+
+        const allInv = fin.invoices || [];
+        const q = state.financeInvoiceSearch.trim().toLowerCase();
+        const filtered = allInv.filter((inv) => {
+            if (state.financeInvoiceStatusFilter === 'unpaid' && inv.status_bayar === 'Lunas') return false;
+            if (state.financeInvoiceStatusFilter === 'Lunas' && inv.status_bayar !== 'Lunas') return false;
+            if (q) {
+                const hay = `${inv.invoice_id} ${inv.reservation_id} ${inv.nama_tamu} ${inv.no_kamar} ${inv.tipe_kamar}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const wrap = document.getElementById('fin-invoice-table-wrap');
+        const empty = document.getElementById('fin-invoice-empty');
+        const tbody = document.getElementById('fin-invoice-tbody');
+        if (!wrap || !empty || !tbody) return;
+
+        if (!filtered.length) {
+            wrap.classList.add('hidden');
+            empty.classList.remove('hidden');
+            return;
+        }
+
+        wrap.classList.remove('hidden');
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = filtered
+            .map((inv) => {
+                const payCls =
+                    inv.status_bayar === 'Lunas'
+                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        : inv.status_bayar === 'Sebagian'
+                        ? 'bg-[#FEF3C7] text-[#92400E]'
+                        : 'bg-[#FEE2E2] text-[#B91C1C]';
+                const docCls = inv.invoice_status === 'Posted' ? 'bg-[#EFF6FF] text-[#1E40AF]' : 'bg-[#F1F5F9] text-[#334155]';
+
+                return `
+                    <tr class="hover:bg-[#F8FAFC]">
+                        <td class="px-4 py-3 font-bold tabular-nums">
+                            <div class="text-[#0F172A]">Inv #${inv.invoice_id}</div>
+                            <div class="text-xs text-[#475569]">Res #${inv.reservation_id} (${escapeHtml(inv.status_reservasi)})</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-[#0F172A]">${escapeHtml(inv.nama_tamu)}</div>
+                            <div class="text-xs text-[#1E40AF] font-semibold">Kamar ${escapeHtml(inv.no_kamar)} (${escapeHtml(inv.tipe_kamar)})</div>
+                            <div class="text-[11px] text-[#475569] tabular-nums">${formatDateId(inv.check_in)} - ${formatDateId(inv.check_out)} (${inv.lama_menginap} mlm)</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs tabular-nums">
+                            <div>Kamar: <span class="font-semibold text-[#0F172A]">${formatRupiah(inv.total_kamar)}</span></div>
+                            <div>Folio: <span class="font-semibold text-[#0F172A]">${formatRupiah(inv.total_folio)}</span></div>
+                        </td>
+                        <td class="px-4 py-3 text-xs tabular-nums">
+                            <div class="font-bold text-[#0F172A]">Total: ${formatRupiah(inv.total_tagihan)}</div>
+                            <div class="text-[#15803D]">Dibayar: ${formatRupiah(inv.total_dibayar)}</div>
+                            ${inv.sisa_tagihan > 0 ? `<div class="font-bold text-[#B91C1C]">Sisa: ${formatRupiah(inv.sisa_tagihan)}</div>` : ''}
+                        </td>
+                        <td class="px-4 py-3 space-y-1">
+                            <div><span class="px-2 py-0.5 rounded text-[11px] font-bold ${payCls}">${escapeHtml(inv.status_bayar)}</span></div>
+                            <div><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${docCls}">Doc: ${escapeHtml(inv.invoice_status)}</span></div>
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                <button type="button" data-open-invoice-detail="${inv.invoice_id}"
+                                    class="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] text-[#1E40AF] text-xs font-semibold hover:bg-[#DBEAFE]">
+                                    Detail
+                                </button>
+                                ${inv.sisa_tagihan > 0
+                                    ? `<button type="button" data-open-payment="${inv.invoice_id}"
+                                        class="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
+                                        Bayar
+                                    </button>`
+                                    : ''
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            })
+            .join('');
+    }
+
+    function sanitizeNominalDigits(rawValue) {
+        return String(rawValue ?? '').replace(/\D+/g, '');
+    }
+
+    function openFinancePaymentModal(invoiceId, triggerEl) {
+        const fin = state.data && state.data.finance ? state.data.finance : null;
+        const inv = fin && (fin.invoices || []).find((i) => i.invoice_id === invoiceId);
+        const piu = fin && (fin.piutang_checkout || []).find((p) => p.invoice_id === invoiceId);
+        const target = inv || piu;
+        if (!target) return;
+
+        const sisa = Math.round(Number(target.sisa_tagihan) || 0);
+        if (sisa <= 0) return;
+
+        closeDetailDrawer();
+        state.lastFocusedElement = triggerEl || document.activeElement;
+        state.paymentTargetInvoice = target;
+
+        const amountInput = document.getElementById('fin-pay-amount');
+        document.getElementById('fin-pay-invoice-id').value = String(invoiceId);
+        document.getElementById('fin-pay-guest-info').textContent =
+            `Invoice #${invoiceId} (Res #${target.reservation_id}) - ${target.nama_tamu} (Kamar ${target.no_kamar})`;
+        document.getElementById('fin-pay-sisa-label').textContent = formatRupiah(sisa);
+        amountInput.value = sanitizeNominalDigits(sisa);
+        amountInput.removeAttribute('max');
+        document.getElementById('fin-pay-date').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('fin-pay-method').value = 'Tunai';
+        document.getElementById('fin-pay-note').value = '';
+        document.getElementById('fin-pay-post').checked = true;
+        document.getElementById('fin-pay-error').classList.add('hidden');
+
+        document.getElementById('finance-payment-modal').classList.remove('hidden');
+        amountInput.focus();
+    }
+
+    function closeFinancePaymentModal() {
+        const modal = document.getElementById('finance-payment-modal');
+        if (!modal || modal.classList.contains('hidden')) return;
+        modal.classList.add('hidden');
+        state.paymentTargetInvoice = null;
+        if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === 'function') {
+            state.lastFocusedElement.focus();
+        }
+    }
+
+    async function handleFinancePaymentSubmit(e) {
+        e.preventDefault();
+        const errBox = document.getElementById('fin-pay-error');
+        const submitBtn = document.getElementById('btn-submit-fin-pay');
+        const amountInput = document.getElementById('fin-pay-amount');
+        errBox.classList.add('hidden');
+
+        const cleanAmountStr = sanitizeNominalDigits(amountInput.value);
+        amountInput.value = cleanAmountStr;
+
+        if (cleanAmountStr === '') {
+            errBox.textContent = 'Nominal pembayaran wajib diisi (angka bulat tanpa tanda baca).';
+            errBox.classList.remove('hidden');
+            amountInput.focus();
+            return;
+        }
+
+        const numericAmount = Number(cleanAmountStr);
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            errBox.textContent = 'Nominal pembayaran harus lebih besar dari Rp 0.';
+            errBox.classList.remove('hidden');
+            amountInput.focus();
+            return;
+        }
+
+        const sisaTagihan = Math.round(Number(state.paymentTargetInvoice?.sisa_tagihan || 0));
+        if (sisaTagihan > 0 && numericAmount > sisaTagihan) {
+            errBox.textContent = `Nominal pembayaran (${formatRupiah(numericAmount)}) melebihi sisa tagihan (${formatRupiah(sisaTagihan)}).`;
+            errBox.classList.remove('hidden');
+            amountInput.focus();
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Menyimpan...';
+
+        try {
+            const payload = {
+                action: 'record_payment',
+                invoice_id: Number(document.getElementById('fin-pay-invoice-id').value),
+                jumlah_bayar: numericAmount,
+                tanggal_bayar: document.getElementById('fin-pay-date').value,
+                metode_bayar: document.getElementById('fin-pay-method').value,
+                keterangan: document.getElementById('fin-pay-note').value.trim(),
+                post_invoice: document.getElementById('fin-pay-post').checked,
+            };
+
+            const res = await fetch('api/keuangan_crud.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            if (res.status === 401) {
+                window.location.href = 'login.php';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || data.status !== 'ok') {
+                throw new Error(data.message || 'Gagal mencatat pembayaran.');
+            }
+
+            closeFinancePaymentModal();
+            showFinanceToast(data.message);
+            await fetchDashboardData();
+        } catch (err) {
+            errBox.textContent = err.message;
+            errBox.classList.remove('hidden');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Simpan Pembayaran';
+        }
+    }
+
+    async function openInvoiceDetailDrawer(invoiceId, triggerEl) {
+        state.lastFocusedElement = triggerEl || document.activeElement;
+        const root = document.getElementById('detail-drawer-root');
+        const panel = document.getElementById('detail-drawer-panel');
+        const subtitle = document.getElementById('drawer-subtitle');
+        const title = document.getElementById('drawer-title');
+        const body = document.getElementById('drawer-body');
+
+        subtitle.textContent = `Invoice #${invoiceId}`;
+        title.textContent = 'Memuat Rincian Invoice...';
+        body.innerHTML = '<p class="text-xs text-[#475569]">Mengambil data kamar, folio, dan riwayat pembayaran...</p>';
+        root.classList.remove('hidden');
+        requestAnimationFrame(() => panel.classList.add('is-open'));
+
+        try {
+            const res = await fetch(`api/keuangan_crud.php?action=detail&invoice_id=${invoiceId}`, { cache: 'no-store' });
+            if (res.status === 401) {
+                window.location.href = 'login.php';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || data.status !== 'ok') {
+                throw new Error(data.message || 'Gagal memuat detail invoice.');
+            }
+
+            const d = data.detail;
+            const inv = d.invoice;
+            subtitle.textContent = `Invoice #${inv.invoice_id} - Reservasi #${inv.reservation_id} (${inv.status_reservasi})`;
+            title.textContent = inv.nama_tamu;
+
+            const roomsHtml = (d.rooms || [])
+                .map(
+                    (rm) => `
+                    <li class="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                        <span class="font-semibold text-[#0F172A]">Kamar ${escapeHtml(rm.room_no)} (${escapeHtml(rm.tipe_kamar)})</span>
+                        <span class="font-bold text-[#1E40AF] tabular-nums">${formatRupiah(rm.tarif)} x ${inv.lama_menginap} mlm</span>
+                    </li>`
+                )
+                .join('');
+
+            const folioHtml = (d.folio_items || []).length
+                ? d.folio_items
+                      .map(
+                          (f) => `
+                        <li class="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                            <div>
+                                <span class="font-semibold text-[#0F172A]">${escapeHtml(f.keterangan)}</span>
+                                <span class="text-[#475569] block">${formatDateId(f.tanggal)} (${formatNumber(f.qty)} x ${formatRupiah(f.harga)})</span>
+                            </div>
+                            <span class="font-bold text-[#0F172A] tabular-nums">${formatRupiah(f.subtotal)}</span>
+                        </li>`
+                      )
+                      .join('')
+                : '<li class="text-xs text-[#475569]">Tidak ada biaya folio tambahan.</li>';
+
+            const paymentsHtml = (d.payments || []).length
+                ? d.payments
+                      .map(
+                          (p) => `
+                        <li class="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-[#DCFCE7]/40 border border-[#BBF7D0]">
+                            <div>
+                                <span class="font-bold text-[#15803D]">${formatDateId(p.tanggal_bayar)} - ${escapeHtml(p.metode_bayar)}</span>
+                                <span class="text-[#475569] block">${escapeHtml(p.keterangan || '-')}</span>
+                            </div>
+                            <span class="font-extrabold text-[#15803D] tabular-nums">${formatRupiah(p.jumlah_bayar)}</span>
+                        </li>`
+                      )
+                      .join('')
+                : '<li class="text-xs text-[#92400E]">Belum ada pembayaran tercatat.</li>';
+
+            body.innerHTML = `
+                <div class="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] p-4 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-[#1E40AF]">Total Tagihan Invoice</span>
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-white text-[#1E40AF]">${escapeHtml(inv.status_bayar)} (${escapeHtml(inv.invoice_status)})</span>
+                    </div>
+                    <p class="text-2xl font-extrabold text-[#0F172A] tabular-nums">${formatRupiah(inv.total_tagihan)}</p>
+                    <p class="text-xs text-[#475569] tabular-nums">Sudah Dibayar: ${formatRupiah(inv.total_dibayar)} | Sisa: <strong class="text-[#B91C1C]">${formatRupiah(inv.sisa_tagihan)}</strong></p>
+                </div>
+
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-[#475569]">Rincian Kamar (${formatDateId(inv.check_in)} - ${formatDateId(inv.check_out)})</h3>
+                    <ul class="space-y-1.5">${roomsHtml}</ul>
+                </div>
+
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-[#475569]">Biaya Tambahan / Folio</h3>
+                    <ul class="space-y-1.5">${folioHtml}</ul>
+                </div>
+
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-[#475569]">Riwayat Pembayaran</h3>
+                    <ul class="space-y-1.5">${paymentsHtml}</ul>
+                </div>
+
+                ${inv.sisa_tagihan > 0
+                    ? `<button type="button" data-open-payment="${inv.invoice_id}"
+                        class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] text-white text-sm font-bold hover:bg-[#166534]">
+                        Catat Pelunasan (${formatRupiah(inv.sisa_tagihan)})
+                    </button>`
+                    : ''
+                }
+            `;
+            document.getElementById('btn-close-drawer').focus();
+        } catch (err) {
+            body.innerHTML = `<p class="text-xs font-semibold text-[#B91C1C]">${escapeHtml(err.message)}</p>`;
+        }
+    }
+
+    async function openDailyDetailDrawer(tanggal, triggerEl) {
+        state.lastFocusedElement = triggerEl || document.activeElement;
+        const root = document.getElementById('detail-drawer-root');
+        const panel = document.getElementById('detail-drawer-panel');
+        const subtitle = document.getElementById('drawer-subtitle');
+        const title = document.getElementById('drawer-title');
+        const body = document.getElementById('drawer-body');
+
+        subtitle.textContent = 'Rincian Transaksi Keuangan Harian';
+        title.textContent = formatDateId(tanggal);
+        body.innerHTML = '<p class="text-xs text-[#475569]">Memuat daftar pemasukan dan pengeluaran PO...</p>';
+        root.classList.remove('hidden');
+        requestAnimationFrame(() => panel.classList.add('is-open'));
+
+        try {
+            const res = await fetch(`api/keuangan_crud.php?action=daily_detail&tanggal=${encodeURIComponent(tanggal)}`, { cache: 'no-store' });
+            if (res.status === 401) {
+                window.location.href = 'login.php';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || data.status !== 'ok') {
+                throw new Error(data.message || 'Gagal memuat rincian harian.');
+            }
+
+            const inc = data.incoming_payments || [];
+            const out = data.outgoing_pos || [];
+
+            const incHtml = inc.length
+                ? inc
+                      .map(
+                          (p) => `
+                        <li class="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-[#DCFCE7]/40 border border-[#BBF7D0]">
+                            <div>
+                                <span class="font-bold text-[#0F172A]">Inv #${p.invoice_id} - ${escapeHtml(p.nama_tamu)}</span>
+                                <span class="text-[#475569] block">${escapeHtml(p.metode_bayar)} - ${escapeHtml(p.keterangan || '-')}</span>
+                            </div>
+                            <span class="font-extrabold text-[#15803D] tabular-nums">+${formatRupiah(p.jumlah_bayar)}</span>
+                        </li>`
+                      )
+                      .join('')
+                : '<li class="text-xs text-[#475569]">Tidak ada pemasukan pembayaran di tanggal ini.</li>';
+
+            const outHtml = out.length
+                ? out
+                      .map(
+                          (po) => `
+                        <li class="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-[#FEF3C7]/50 border border-[#FDE68A]">
+                            <div>
+                                <span class="font-bold text-[#0F172A]">PO #${po.po_id} - ${escapeHtml(po.nama_supplier)}</span>
+                                <span class="text-[#475569] block">Status PO: ${escapeHtml(po.status_po)}</span>
+                            </div>
+                            <span class="font-extrabold text-[#92400E] tabular-nums">-${formatRupiah(po.total_po)}</span>
+                        </li>`
+                      )
+                      .join('')
+                : '<li class="text-xs text-[#475569]">Tidak ada pengeluaran Purchase Order di tanggal ini.</li>';
+
+            body.innerHTML = `
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-[#15803D]">Pemasukan Pembayaran Tamu</h3>
+                    <ul class="space-y-1.5">${incHtml}</ul>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-[#92400E]">Pengeluaran Pembelian (PO)</h3>
+                    <ul class="space-y-1.5">${outHtml}</ul>
+                </div>
+            `;
+            document.getElementById('btn-close-drawer').focus();
+        } catch (err) {
+            body.innerHTML = `<p class="text-xs font-semibold text-[#B91C1C]">${escapeHtml(err.message)}</p>`;
+        }
     }
 
     function renderRoomReadiness() {
@@ -532,6 +1232,13 @@
                     ? { bg: 'bg-[#DCFCE7]/50 border-[#BBF7D0]', badge: 'bg-[#DCFCE7] text-[#15803D]', icon: 'award' }
                     : { bg: 'bg-[#EFF6FF]/70 border-[#DBEAFE]', badge: 'bg-[#EFF6FF] text-[#1E40AF]', icon: 'info' };
 
+            const actionHtml =
+                item.action_type === 'tab'
+                    ? `<button type="button" data-alert-tab="${escapeHtml(item.action_target)}" class="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:underline">${escapeHtml(item.action_label || 'Lihat Detail')} →</button>`
+                    : item.action_type === 'href'
+                    ? `<a href="${escapeHtml(item.action_target)}" class="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:underline">${escapeHtml(item.action_label || 'Buka Halaman')} →</a>`
+                    : '';
+
             return `
                 <div class="rounded-xl border p-3.5 ${styles.bg}">
                     <div class="flex items-start gap-2.5">
@@ -542,6 +1249,7 @@
                             <span class="text-[11px] font-bold uppercase tracking-wide ${styles.badge} px-1.5 py-0.5 rounded">${escapeHtml(item.category)}</span>
                             <h3 class="text-xs font-bold text-[#0F172A] mt-1">${escapeHtml(item.title)}</h3>
                             <p class="text-xs text-[#475569] mt-0.5 leading-relaxed">${escapeHtml(item.message)}</p>
+                            ${actionHtml}
                         </div>
                     </div>
                 </div>
@@ -1671,7 +2379,7 @@
     }
 
     function resetAllFilters() {
-        state.filters = { tahun: '', bulan: '', tipe_kamar: '', status: '' };
+        state.filters = { periode: 'all', tahun: '', bulan: '', tipe_kamar: '', status: '' };
         state.searchQuery = '';
         state.pagination.page = 1;
         const globalSearch = document.getElementById('global-search-input');
@@ -1707,6 +2415,30 @@
             });
         });
 
+        // Quick Period Switcher (Semua, Hari Ini, Bulan Ini, Tahun Ini)
+        document.querySelectorAll('[data-periode-filter]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const p = btn.getAttribute('data-periode-filter') || 'all';
+                state.filters.periode = p;
+                const now = new Date();
+                if (p === 'today') {
+                    state.filters.tahun = String(now.getFullYear());
+                    state.filters.bulan = String(now.getMonth() + 1);
+                } else if (p === 'month') {
+                    state.filters.tahun = String(now.getFullYear());
+                    state.filters.bulan = String(now.getMonth() + 1);
+                } else if (p === 'year') {
+                    state.filters.tahun = String(now.getFullYear());
+                    state.filters.bulan = '';
+                } else {
+                    state.filters.tahun = '';
+                    state.filters.bulan = '';
+                }
+                state.pagination.page = 1;
+                fetchDashboardData();
+            });
+        });
+
         // Filter select changes
         [
             ['filter-tahun', 'tahun'],
@@ -1718,6 +2450,9 @@
             if (el) {
                 el.addEventListener('change', (e) => {
                     state.filters[key] = e.target.value;
+                    if (key === 'tahun' || key === 'bulan') {
+                        state.filters.periode = 'all';
+                    }
                     state.pagination.page = 1;
                     fetchDashboardData();
                 });
@@ -1853,9 +2588,86 @@
         document.getElementById('btn-close-sidebar').addEventListener('click', closeMobileSidebar);
         document.getElementById('mobile-sidebar-backdrop').addEventListener('click', closeMobileSidebar);
 
+        // Keuangan filters, export & modals
+        const invStatusSel = document.getElementById('fin-invoice-status-filter');
+        if (invStatusSel) {
+            invStatusSel.addEventListener('change', (e) => {
+                state.financeInvoiceStatusFilter = e.target.value;
+                renderFinanceInvoicesTable();
+            });
+        }
+        const invSearchInput = document.getElementById('fin-invoice-search');
+        if (invSearchInput) {
+            invSearchInput.addEventListener('input', (e) => {
+                state.financeInvoiceSearch = e.target.value;
+                renderFinanceInvoicesTable();
+            });
+        }
+        const btnExportKeu = document.getElementById('btn-export-keuangan-csv');
+        if (btnExportKeu) {
+            btnExportKeu.addEventListener('click', () => triggerCsvDownload('keuangan_harian'));
+        }
+        const btnCloseFinToast = document.getElementById('btn-close-finance-toast');
+        if (btnCloseFinToast) {
+            btnCloseFinToast.addEventListener('click', () => document.getElementById('finance-toast').classList.add('hidden'));
+        }
+
+        const finPayForm = document.getElementById('finance-payment-form');
+        if (finPayForm) finPayForm.addEventListener('submit', handleFinancePaymentSubmit);
+        const finPayAmountInput = document.getElementById('fin-pay-amount');
+        if (finPayAmountInput) {
+            finPayAmountInput.addEventListener('input', () => {
+                const cleaned = sanitizeNominalDigits(finPayAmountInput.value);
+                if (finPayAmountInput.value !== cleaned) {
+                    finPayAmountInput.value = cleaned;
+                }
+            });
+        }
+        const btnFinPayFull = document.getElementById('btn-fin-pay-full');
+        if (btnFinPayFull) {
+            btnFinPayFull.addEventListener('click', () => {
+                if (state.paymentTargetInvoice && finPayAmountInput) {
+                    finPayAmountInput.value = sanitizeNominalDigits(Math.round(Number(state.paymentTargetInvoice.sisa_tagihan || 0)));
+                    const errBox = document.getElementById('fin-pay-error');
+                    if (errBox) errBox.classList.add('hidden');
+                    finPayAmountInput.focus();
+                }
+            });
+        }
+        ['btn-close-fin-pay', 'btn-cancel-fin-pay'].forEach((id) => {
+            const btn = document.getElementById(id);
+            if (btn) btn.addEventListener('click', closeFinancePaymentModal);
+        });
+
+        // Delegasi tombol Keuangan, Detail Invoice, Detail Harian & Smart Alert tabs
+        document.addEventListener('click', (e) => {
+            const payBtn = e.target.closest('[data-open-payment]');
+            if (payBtn) {
+                openFinancePaymentModal(Number(payBtn.getAttribute('data-open-payment')), payBtn);
+                return;
+            }
+            const invBtn = e.target.closest('[data-open-invoice-detail]');
+            if (invBtn) {
+                openInvoiceDetailDrawer(Number(invBtn.getAttribute('data-open-invoice-detail')), invBtn);
+                return;
+            }
+            const dayBtn = e.target.closest('[data-daily-detail]');
+            if (dayBtn) {
+                openDailyDetailDrawer(dayBtn.getAttribute('data-daily-detail'), dayBtn);
+                return;
+            }
+            const alertTabBtn = e.target.closest('[data-alert-tab]');
+            if (alertTabBtn) {
+                const targetTab = alertTabBtn.getAttribute('data-alert-tab');
+                toggleAlertsPopover(false);
+                if (targetTab) switchMainTab(targetTab);
+            }
+        });
+
         // Tutup overlay dengan Escape & klik di luar alerts popover
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                closeFinancePaymentModal();
                 closeDetailDrawer();
                 toggleAlertsPopover(false);
                 closeMobileSidebar();
@@ -1879,6 +2691,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const initialTab = urlParams.get('tab');
+        if (initialTab && TAB_META[initialTab]) {
+            switchMainTab(initialTab);
+        }
         renderIcons();
         bindEvents();
         fetchDashboardData();

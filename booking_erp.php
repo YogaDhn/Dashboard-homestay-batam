@@ -604,15 +604,35 @@ $pageHeading = 'Operasional Booking Kamar (ERP CRUD)';
                 </div>
                 <form id="close-invoice-form" class="space-y-4">
                     <input type="hidden" id="close-inv-res-id" value="">
+                    <div id="close-inv-error" class="hidden rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-semibold text-[#B91C1C]" role="alert"></div>
                     <div class="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] p-3.5">
                         <p class="text-xs font-semibold text-[#1E40AF]">Total Tagihan (Kamar + Folio)</p>
                         <p id="close-inv-total" class="text-xl font-extrabold text-[#0F172A] tabular-nums mt-0.5">Rp 0</p>
                     </div>
                     <div>
-                        <label for="close-inv-dibayar" class="block text-xs font-semibold text-[#475569] mb-1">Jumlah Pembayaran Diterima (Rp)</label>
-                        <input id="close-inv-dibayar" type="number" min="0" step="1000" required
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="close-inv-dibayar" class="block text-xs font-semibold text-[#475569]">Jumlah Pembayaran Diterima (Rp)</label>
+                            <button type="button" id="btn-close-inv-full" class="text-xs font-bold text-[#2563EB] hover:underline">Isi Lunas Penuh</button>
+                        </div>
+                        <input id="close-inv-dibayar" type="text" inputmode="numeric" autocomplete="off" placeholder="Contoh: 500000" required
                             class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl tabular-nums font-semibold">
-                        <p class="mt-1 text-[11px] text-[#475569]">Isi sesuai total tagihan untuk status Lunas, atau sebagian untuk DP/Cicilan.</p>
+                        <p class="mt-1 text-[11px] text-[#475569]">Isi sesuai total tagihan untuk status Lunas, atau sebagian/0 untuk DP/Piutang Check-out.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="close-inv-tanggal" class="block text-xs font-semibold text-[#475569] mb-1">Tanggal Bayar</label>
+                            <input id="close-inv-tanggal" type="date" value="<?php echo date('Y-m-d'); ?>" required
+                                class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl tabular-nums">
+                        </div>
+                        <div>
+                            <label for="close-inv-metode" class="block text-xs font-semibold text-[#475569] mb-1">Metode Pembayaran</label>
+                            <select id="close-inv-metode" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-xl font-medium text-[#0F172A]">
+                                <option value="Tunai">Tunai</option>
+                                <option value="Transfer Bank">Transfer Bank</option>
+                                <option value="QRIS">QRIS</option>
+                                <option value="Kartu Debit/Kredit">Kartu Debit/Kredit</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="flex items-center justify-end gap-2 pt-2">
                         <button type="button" id="btn-close-inv-cancel"

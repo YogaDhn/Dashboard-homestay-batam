@@ -71,10 +71,27 @@ try {
     $pdo = getDbConnection();
 
     // Ambil parameter filter dari query string
+    $periodeFilter = isset($_GET['periode']) ? trim((string) $_GET['periode']) : 'all';
+    if (!in_array($periodeFilter, ['all', 'today', 'month', 'year'], true)) {
+        $periodeFilter = 'all';
+    }
+
     $tahunFilter = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : null;
     $bulanFilter = isset($_GET['bulan']) && $_GET['bulan'] !== '' ? (int) $_GET['bulan'] : null;
     $tipeKamarFilter = isset($_GET['tipe_kamar']) ? trim((string) $_GET['tipe_kamar']) : '';
     $statusFilter = isset($_GET['status']) ? trim((string) $_GET['status']) : '';
+
+    $todayDate = date('Y-m-d');
+    if ($periodeFilter === 'today') {
+        $tahunFilter = (int) date('Y');
+        $bulanFilter = (int) date('n');
+    } elseif ($periodeFilter === 'month') {
+        $tahunFilter = $tahunFilter ?? (int) date('Y');
+        $bulanFilter = $bulanFilter ?? (int) date('n');
+    } elseif ($periodeFilter === 'year') {
+        $tahunFilter = $tahunFilter ?? (int) date('Y');
+        $bulanFilter = null;
+    }
 
     // 1. Ambil opsi filter yang tersedia dari Views
     $yearsStmt = $pdo->query("
@@ -124,19 +141,24 @@ try {
     ");
     $availableStatuses = $statusesStmt->fetchAll(PDO::FETCH_COLUMN);
 
-    $hasReservasiDimFilter = ($tahunFilter !== null || $bulanFilter !== null || $tipeKamarFilter !== '' || $statusFilter !== '');
-    $hasPeriodFilter = ($tahunFilter !== null || $bulanFilter !== null);
+    $hasReservasiDimFilter = ($periodeFilter === 'today' || $tahunFilter !== null || $bulanFilter !== null || $tipeKamarFilter !== '' || $statusFilter !== '');
+    $hasPeriodFilter = ($periodeFilter === 'today' || $tahunFilter !== null || $bulanFilter !== null);
 
     // 2. Query Data Detail: v_bi_reservasi_kamar
     $resWhere = [];
     $resParams = [];
-    if ($tahunFilter !== null) {
-        $resWhere[] = 'YEAR(check_in) = :tahun';
-        $resParams[':tahun'] = $tahunFilter;
-    }
-    if ($bulanFilter !== null) {
-        $resWhere[] = 'MONTH(check_in) = :bulan';
-        $resParams[':bulan'] = $bulanFilter;
+    if ($periodeFilter === 'today') {
+        $resWhere[] = 'check_in = :today_res';
+        $resParams[':today_res'] = $todayDate;
+    } else {
+        if ($tahunFilter !== null) {
+            $resWhere[] = 'YEAR(check_in) = :tahun';
+            $resParams[':tahun'] = $tahunFilter;
+        }
+        if ($bulanFilter !== null) {
+            $resWhere[] = 'MONTH(check_in) = :bulan';
+            $resParams[':bulan'] = $bulanFilter;
+        }
     }
     if ($tipeKamarFilter !== '') {
         $resWhere[] = 'tipe_kamar = :tipe_kamar';
@@ -164,7 +186,7 @@ try {
             FROM v_bi_pendapatan_per_tahun_bulan
             ORDER BY tahun ASC, bulan ASC
         ")->fetchAll();
-    } elseif ($tipeKamarFilter === '' && $statusFilter === '') {
+    } elseif ($tipeKamarFilter === '' && $statusFilter === '' && $periodeFilter !== 'today') {
         $pWhere = [];
         $pParams = [];
         if ($tahunFilter !== null) {
@@ -269,13 +291,18 @@ try {
     // 6. Query Pengadaan & Pembelian (v_bi_pembelian, v_bi_pembelian_per_kategori, v_bi_pembelian_per_supplier)
     $poWhere = [];
     $poParams = [];
-    if ($tahunFilter !== null) {
-        $poWhere[] = 'YEAR(tanggal_po) = :tahun';
-        $poParams[':tahun'] = $tahunFilter;
-    }
-    if ($bulanFilter !== null) {
-        $poWhere[] = 'MONTH(tanggal_po) = :bulan';
-        $poParams[':bulan'] = $bulanFilter;
+    if ($periodeFilter === 'today') {
+        $poWhere[] = 'tanggal_po = :today_po';
+        $poParams[':today_po'] = $todayDate;
+    } else {
+        if ($tahunFilter !== null) {
+            $poWhere[] = 'YEAR(tanggal_po) = :tahun';
+            $poParams[':tahun'] = $tahunFilter;
+        }
+        if ($bulanFilter !== null) {
+            $poWhere[] = 'MONTH(tanggal_po) = :bulan';
+            $poParams[':bulan'] = $bulanFilter;
+        }
     }
 
     $poSql = 'SELECT * FROM v_bi_pembelian';
@@ -428,6 +455,214 @@ try {
         ];
     }, $roomReadinessRows);
 
+    // 8c. Ringkasan Aktivitas & Pemasukan Hari Ini (CURDATE real-time) + Keuangan, Invoice & Piutang
+    $todayPayStmt = $pdo->query("
+        SELECT
+            COALESCE(SUM(jumlah_bayar), 0) AS pemasukan_hari_ini,
+            COUNT(*) AS transaksi_masuk_hari_ini
+        FROM invoice_payments
+        WHERE tanggal_bayar = CURDATE()
+    ");
+    $todayPayRow = $todayPayStmt->fetch() ?: ['pemasukan_hari_ini' => 0, 'transaksi_masuk_hari_ini' => 0];
+
+    $todayExpenseVal = (float) ($pdo->query("
+        SELECT COALESCE(pengeluaran_po_harian, 0)
+        FROM v_revisi_keuangan_harian
+        WHERE tanggal = CURDATE()
+        LIMIT 1
+    ")->fetchColumn() ?: 0);
+
+    $aktivitasHariIniRows = $pdo->query("
+        SELECT *
+        FROM v_revisi_aktivitas_harian
+        WHERE is_checkin_hari_ini = 1
+           OR is_checkout_hari_ini = 1
+           OR is_booking_hari_ini = 1
+        ORDER BY reservation_id DESC
+    ")->fetchAll();
+
+    $checkinHariIni = [];
+    $checkoutHariIni = [];
+    $bookingHariIni = [];
+    foreach ($aktivitasHariIniRows as $actRow) {
+        $item = [
+            'reservation_id' => (int) $actRow['reservation_id'],
+            'nama_tamu' => $actRow['nama_tamu'],
+            'kontak' => $actRow['kontak'],
+            'check_in' => $actRow['check_in'],
+            'check_out' => $actRow['check_out'],
+            'status_reservasi' => $actRow['status_reservasi'],
+            'status_checkout_hari_ini' => $actRow['status_checkout_hari_ini'],
+            'no_kamar' => $actRow['no_kamar'] ?: '-',
+            'invoice_id' => $actRow['invoice_id'] !== null ? (int) $actRow['invoice_id'] : null,
+            'status_bayar' => $actRow['status_bayar'],
+            'total_tagihan' => (float) $actRow['total_tagihan'],
+            'total_dibayar' => (float) $actRow['total_dibayar'],
+            'sisa_piutang' => (float) $actRow['sisa_piutang'],
+        ];
+        if ((int) $actRow['is_checkin_hari_ini'] === 1) {
+            $checkinHariIni[] = $item;
+        }
+        if ((int) $actRow['is_checkout_hari_ini'] === 1) {
+            $checkoutHariIni[] = $item;
+        }
+        if ((int) $actRow['is_booking_hari_ini'] === 1) {
+            $bookingHariIni[] = $item;
+        }
+    }
+
+    // Query Keuangan Harian (terfilter sesuai periode aktif)
+    $khWhere = [];
+    $khParams = [];
+    $payWhere = [];
+    $payParams = [];
+    $invWhere = [];
+    $invParams = [];
+    if ($periodeFilter === 'today') {
+        $khWhere[] = 'tanggal = :today_kh';
+        $khParams[':today_kh'] = $todayDate;
+        $payWhere[] = 'p.tanggal_bayar = :today_pay';
+        $payParams[':today_pay'] = $todayDate;
+        $invWhere[] = 'check_in = :today_inv';
+        $invParams[':today_inv'] = $todayDate;
+    } else {
+        if ($tahunFilter !== null) {
+            $khWhere[] = 'tahun = :tahun';
+            $khParams[':tahun'] = $tahunFilter;
+            $payWhere[] = 'YEAR(p.tanggal_bayar) = :tahun';
+            $payParams[':tahun'] = $tahunFilter;
+            $invWhere[] = 'YEAR(check_in) = :tahun';
+            $invParams[':tahun'] = $tahunFilter;
+        }
+        if ($bulanFilter !== null) {
+            $khWhere[] = 'bulan = :bulan';
+            $khParams[':bulan'] = $bulanFilter;
+            $payWhere[] = 'MONTH(p.tanggal_bayar) = :bulan';
+            $payParams[':bulan'] = $bulanFilter;
+            $invWhere[] = 'MONTH(check_in) = :bulan';
+            $invParams[':bulan'] = $bulanFilter;
+        }
+    }
+
+    $khSql = 'SELECT * FROM v_revisi_keuangan_harian';
+    if ($khWhere !== []) {
+        $khSql .= ' WHERE ' . implode(' AND ', $khWhere);
+    }
+    $khSql .= ' ORDER BY tanggal DESC';
+    $stmtKh = $pdo->prepare($khSql);
+    $stmtKh->execute($khParams);
+    $keuanganHarianRows = array_map(static fn(array $r): array => [
+        'tanggal' => $r['tanggal'],
+        'tahun' => (int) $r['tahun'],
+        'bulan' => (int) $r['bulan'],
+        'jumlah_transaksi_masuk' => (int) $r['jumlah_transaksi_masuk'],
+        'pemasukan_harian' => (float) $r['pemasukan_harian'],
+        'jumlah_po_harian' => (int) $r['jumlah_po_harian'],
+        'pengeluaran_po_harian' => (float) $r['pengeluaran_po_harian'],
+        'selisih_kas_harian' => (float) $r['selisih_kas_harian'],
+    ], $stmtKh->fetchAll());
+
+    $totalPemasukanKeuangan = 0.0;
+    $totalPengeluaranKeuangan = 0.0;
+    foreach ($keuanganHarianRows as $khRow) {
+        $totalPemasukanKeuangan += $khRow['pemasukan_harian'];
+        $totalPengeluaranKeuangan += $khRow['pengeluaran_po_harian'];
+    }
+
+    $paySql = "
+        SELECT
+            p.payment_id,
+            p.invoice_id,
+            p.reservation_id,
+            p.tanggal_bayar,
+            p.jumlah_bayar,
+            p.metode_bayar,
+            p.keterangan,
+            g.nama AS nama_tamu,
+            i.status_bayar
+        FROM invoice_payments p
+        JOIN reservations r ON r.reservation_id = p.reservation_id
+        JOIN guests g ON g.guest_id = r.guest_id
+        JOIN invoices i ON i.invoice_id = p.invoice_id
+    ";
+    if ($payWhere !== []) {
+        $paySql .= ' WHERE ' . implode(' AND ', $payWhere);
+    }
+    $paySql .= ' ORDER BY p.tanggal_bayar DESC, p.payment_id DESC LIMIT 50';
+    $stmtPayList = $pdo->prepare($paySql);
+    $stmtPayList->execute($payParams);
+    $pembayaranRows = array_map(static fn(array $r): array => [
+        'payment_id' => (int) $r['payment_id'],
+        'invoice_id' => (int) $r['invoice_id'],
+        'reservation_id' => (int) $r['reservation_id'],
+        'tanggal_bayar' => $r['tanggal_bayar'],
+        'jumlah_bayar' => (float) $r['jumlah_bayar'],
+        'metode_bayar' => $r['metode_bayar'],
+        'keterangan' => $r['keterangan'],
+        'nama_tamu' => $r['nama_tamu'],
+        'status_bayar' => $r['status_bayar'],
+    ], $stmtPayList->fetchAll());
+
+    $piutangRows = array_map(static fn(array $r): array => [
+        'invoice_id' => (int) $r['invoice_id'],
+        'reservation_id' => (int) $r['reservation_id'],
+        'status_reservasi' => $r['status_reservasi'],
+        'check_in' => $r['check_in'],
+        'check_out' => $r['check_out'],
+        'guest_id' => (int) $r['guest_id'],
+        'nama_tamu' => $r['nama_tamu'],
+        'kontak' => $r['kontak'],
+        'no_kamar' => $r['no_kamar'] ?: '-',
+        'invoice_status' => $r['invoice_status'],
+        'sisa_tagihan' => (float) $r['sisa_tagihan'],
+        'total_invoice' => (float) $r['total_invoice'],
+        'total_dibayar' => (float) $r['total_dibayar'],
+        'status_bayar' => $r['status_bayar'],
+        'is_lewat_jadwal_checkout' => (int) $r['is_lewat_jadwal_checkout'],
+        'kategori_piutang' => $r['kategori_piutang'],
+    ], $pdo->query('SELECT * FROM v_revisi_piutang_checkout ORDER BY check_out DESC, invoice_id DESC')->fetchAll());
+
+    $totalPiutangCheckout = 0.0;
+    $countPiutangCheckout = 0;
+    $totalSemuaPiutang = 0.0;
+    foreach ($piutangRows as $pRow) {
+        $totalSemuaPiutang += $pRow['sisa_tagihan'];
+        if (in_array($pRow['kategori_piutang'], ['Piutang Check-out', 'Lewat Jadwal Check-out'], true)) {
+            $totalPiutangCheckout += $pRow['sisa_tagihan'];
+            $countPiutangCheckout++;
+        }
+    }
+
+    $invSql = 'SELECT * FROM v_revisi_invoice_detail';
+    if ($invWhere !== []) {
+        $invSql .= ' WHERE ' . implode(' AND ', $invWhere);
+    }
+    $invSql .= ' ORDER BY invoice_id DESC';
+    $stmtInvList = $pdo->prepare($invSql);
+    $stmtInvList->execute($invParams);
+    $invoiceRows = array_map(static fn(array $r): array => [
+        'invoice_id' => (int) $r['invoice_id'],
+        'reservation_id' => (int) $r['reservation_id'],
+        'status_reservasi' => $r['status_reservasi'],
+        'check_in' => $r['check_in'],
+        'check_out' => $r['check_out'],
+        'lama_menginap' => (int) $r['lama_menginap'],
+        'nama_tamu' => $r['nama_tamu'],
+        'kontak' => $r['kontak'],
+        'no_kamar' => $r['no_kamar'],
+        'tipe_kamar' => $r['tipe_kamar'],
+        'total_kamar' => (float) $r['total_kamar'],
+        'total_folio' => (float) $r['total_folio'],
+        'total_tagihan' => (float) $r['total_tagihan'],
+        'total_dibayar' => (float) $r['total_dibayar'],
+        'sisa_tagihan' => (float) $r['sisa_tagihan'],
+        'invoice_status' => $r['invoice_status'],
+        'status_bayar' => $r['status_bayar'],
+    ], $stmtInvList->fetchAll());
+
+    $stokMenipisRows = $pdo->query('SELECT * FROM v_stok_menipis ORDER BY kurang DESC, nama ASC')->fetchAll();
+    $smartAlertSummary = $pdo->query('SELECT * FROM v_revisi_smart_alert LIMIT 1')->fetch() ?: [];
+
     // 9. Hitung KPI Utama & Indikator MoM
     $totalPendapatan = 0.0;
     $totalMalam = 0;
@@ -542,8 +777,98 @@ try {
         ];
     }, $pendapatanBulananRows);
 
-    // 10. Smart Alerts & Anomaly Insights Otomatis
+    // 10. Smart Alerts & Anomaly Insights Otomatis (prioritaskan operasional harian, piutang, stok menipis, housekeeping)
     $alerts = [];
+
+    $checkoutBelumLunasToday = (int) ($smartAlertSummary['alert_checkout_belum_lunas_hari_ini'] ?? 0);
+    $menungguCheckoutToday = (int) ($smartAlertSummary['alert_menunggu_checkout_hari_ini'] ?? 0);
+    $checkinTodayCount = (int) ($smartAlertSummary['alert_checkin_hari_ini'] ?? 0);
+    $piutangCheckoutCount = (int) ($smartAlertSummary['alert_piutang_checkout'] ?? 0);
+    $piutangCheckoutTotal = (float) ($smartAlertSummary['total_nominal_piutang_checkout'] ?? 0);
+    $stokMenipisCount = (int) ($smartAlertSummary['alert_stok_menipis'] ?? 0);
+    $kamarHkCount = (int) ($smartAlertSummary['alert_kamar_housekeeping'] ?? 0);
+
+    if ($checkoutBelumLunasToday > 0) {
+        $alerts[] = [
+            'id' => 'checkout-unpaid-today',
+            'severity' => 'warning',
+            'category' => 'Piutang Check-Out Hari Ini',
+            'title' => "$checkoutBelumLunasToday Tamu Check-Out Hari Ini Belum Lunas",
+            'message' => 'Segera lakukan penagihan atau catat pelunasan invoice sebelum tamu meninggalkan homestay.',
+            'action_label' => 'Kelola Piutang',
+            'action_type' => 'tab',
+            'action_target' => 'keuangan',
+        ];
+    }
+
+    if ($piutangCheckoutCount > 0) {
+        $alerts[] = [
+            'id' => 'piutang-checkout',
+            'severity' => 'warning',
+            'category' => 'Piutang Check-Out',
+            'title' => sprintf('%d Invoice Piutang Check-Out (Rp %s)', $piutangCheckoutCount, number_format($piutangCheckoutTotal, 0, ',', '.')),
+            'message' => 'Terdapat tamu berstatus Check-out atau lewat jadwal check-out dengan sisa tagihan belum lunas.',
+            'action_label' => 'Lunasi di Keuangan',
+            'action_type' => 'tab',
+            'action_target' => 'keuangan',
+        ];
+    }
+
+    if ($checkinTodayCount > 0 || $menungguCheckoutToday > 0) {
+        $partsToday = [];
+        if ($checkinTodayCount > 0) {
+            $partsToday[] = "$checkinTodayCount tamu jadwal Check-In hari ini";
+        }
+        if ($menungguCheckoutToday > 0) {
+            $partsToday[] = "$menungguCheckoutToday tamu menunggu Check-Out hari ini";
+        }
+        $alerts[] = [
+            'id' => 'daily-guest-ops',
+            'severity' => 'info',
+            'category' => 'Operasional Hari Ini',
+            'title' => 'Aktivitas Tamu Hari Ini',
+            'message' => ucfirst(implode(' dan ', $partsToday)) . '.',
+            'action_label' => 'Buka Booking Kamar',
+            'action_type' => 'href',
+            'action_target' => 'booking_erp.php',
+        ];
+    }
+
+    if ($stokMenipisCount > 0) {
+        $sampleItems = array_map(
+            static fn(array $s): string => sprintf('%s (%s %s)', $s['nama'], number_format((float) $s['qty_on_hand'], 0, ',', '.'), $s['satuan']),
+            array_slice($stokMenipisRows, 0, 3)
+        );
+        $alerts[] = [
+            'id' => 'low-stock',
+            'severity' => 'warning',
+            'category' => 'Stok Menipis',
+            'title' => "$stokMenipisCount Material di Bawah Safety Stock",
+            'message' => 'Segera buat Purchase Order untuk: ' . implode(', ', $sampleItems) . ($stokMenipisCount > 3 ? ', dll.' : '.'),
+            'action_label' => 'Lihat Pengadaan & Stok',
+            'action_type' => 'tab',
+            'action_target' => 'pengadaan',
+        ];
+    }
+
+    if ($kamarHkCount > 0) {
+        $attnRoomsList = [];
+        foreach ($readinessRooms as $rm) {
+            if (in_array($rm['status_kamar'], ['Kotor', 'Maintenance'], true)) {
+                $attnRoomsList[] = $rm['room_no'] . ' (' . $rm['status_kamar'] . ')';
+            }
+        }
+        $alerts[] = [
+            'id' => 'housekeeping-attention',
+            'severity' => 'info',
+            'category' => 'Housekeeping',
+            'title' => "$kamarHkCount Kamar Perlu Kesiapan Fisik",
+            'message' => 'Kamar berstatus Kotor / Perbaikan: ' . implode(', ', $attnRoomsList) . '.',
+            'action_label' => 'Kelola Status Kamar',
+            'action_type' => 'href',
+            'action_target' => 'booking_erp.php#housekeeping-section',
+        ];
+    }
 
     if (!empty($pendapatanTipeRows)) {
         $topType = $pendapatanTipeRows[0];
@@ -560,74 +885,9 @@ try {
                 number_format($sharePct, 1, ',', '.'),
                 (int) $topType['total_malam_terjual']
             ),
-        ];
-    }
-
-    if ($tingkatPembatalan > 15.0) {
-        $alerts[] = [
-            'id' => 'high-cancellation',
-            'severity' => 'warning',
-            'category' => 'Risiko Okupansi',
-            'title' => 'Peringatan Pembatalan Tinggi (' . number_format($tingkatPembatalan, 1, ',', '.') . '%)',
-            'message' => sprintf(
-                'Tingkat pembatalan melebihi ambang batas 15%% (%d dari %d reservasi berstatus Batal). Perlu tindak lanjut konfirmasi tamu.',
-                $statusCounts['Batal'] ?? 0,
-                $totalReservasiSemua
-            ),
-        ];
-    } else {
-        $alerts[] = [
-            'id' => 'healthy-cancellation',
-            'severity' => 'info',
-            'category' => 'Okupansi Stabil',
-            'title' => 'Rasio Pembatalan Terkendali (' . number_format($tingkatPembatalan, 1, ',', '.') . '%)',
-            'message' => sprintf(
-                'Pembatalan berada di bawah batas aman 15%% (%d dari %d reservasi).',
-                $statusCounts['Batal'] ?? 0,
-                $totalReservasiSemua
-            ),
-        ];
-    }
-
-    if (!empty($pembelianSupplierRows)) {
-        $topSupp = $pembelianSupplierRows[0];
-        $topSuppVal = (float) $topSupp['total_belanja'];
-        $suppShare = $totalPembelian > 0 ? round(($topSuppVal / $totalPembelian) * 100, 1) : 0.0;
-        $alerts[] = [
-            'id' => 'top-supplier',
-            'severity' => 'info',
-            'category' => 'Pengadaan',
-            'title' => 'Supplier Utama: ' . $topSupp['nama_supplier'],
-            'message' => sprintf(
-                'Nilai belanja terbesar Rp %s (%s%% dari total pengadaan, %d PO).',
-                number_format($topSuppVal, 0, ',', '.'),
-                number_format($suppShare, 1, ',', '.'),
-                (int) $topSupp['jumlah_po']
-            ),
-        ];
-    }
-
-    // Deteksi kamar Kotor / Maintenance atau PO tertunda dari Views
-    $attentionRooms = [];
-    foreach ($reservasiKamarRows as $rRow) {
-        if (in_array($rRow['status_kamar'], ['Kotor', 'Maintenance'], true)) {
-            $attentionRooms[$rRow['room_no']] = $rRow['room_no'] . ' (' . $rRow['tipe_kamar'] . ' - ' . $rRow['status_kamar'] . ')';
-        }
-    }
-    if ($attentionRooms !== [] || $pendingPos !== []) {
-        $parts = [];
-        if ($attentionRooms !== []) {
-            $parts[] = 'Kamar perlu persiapan: ' . implode(', ', array_values($attentionRooms));
-        }
-        if ($pendingPos !== []) {
-            $parts[] = count($pendingPos) . ' PO pengadaan masih berjalan (Draft/Dikirim/Sebagian)';
-        }
-        $alerts[] = [
-            'id' => 'ops-attention',
-            'severity' => $attentionRooms !== [] ? 'warning' : 'info',
-            'category' => 'Operasional',
-            'title' => 'Perlu Tindak Lanjut Operasional',
-            'message' => implode('. ', $parts) . '.',
+            'action_label' => 'Analisis Okupansi',
+            'action_type' => 'tab',
+            'action_target' => 'pendapatan',
         ];
     }
 
@@ -635,10 +895,12 @@ try {
         'status' => 'ok',
         'meta' => [
             'database' => DB_NAME,
-            'source_type' => 'SQL Views Only (9 Views)',
+            'source_type' => 'SQL Views (BI + Revisi Operasional)',
             'generated_at' => date('c'),
             'last_updated_time' => date('H:i:s'),
+            'today_date' => $todayDate,
             'filters_applied' => [
+                'periode' => $periodeFilter,
                 'tahun' => $tahunFilter,
                 'bulan' => $bulanFilter,
                 'tipe_kamar' => $tipeKamarFilter !== '' ? $tipeKamarFilter : null,
@@ -650,6 +912,30 @@ try {
                 'tipe_kamar' => $availableRoomTypes,
                 'status' => $availableStatuses,
             ],
+        ],
+        'today_summary' => [
+            'tanggal' => $todayDate,
+            'pemasukan_hari_ini' => (float) $todayPayRow['pemasukan_hari_ini'],
+            'transaksi_masuk_hari_ini' => (int) $todayPayRow['transaksi_masuk_hari_ini'],
+            'pengeluaran_hari_ini' => $todayExpenseVal,
+            'checkin_hari_ini' => $checkinHariIni,
+            'checkout_hari_ini' => $checkoutHariIni,
+            'booking_hari_ini' => $bookingHariIni,
+        ],
+        'finance' => [
+            'summary' => [
+                'total_pemasukan' => $totalPemasukanKeuangan,
+                'total_pengeluaran_po' => $totalPengeluaranKeuangan,
+                'selisih_kas' => $totalPemasukanKeuangan - $totalPengeluaranKeuangan,
+                'total_piutang_checkout' => $totalPiutangCheckout,
+                'jumlah_piutang_checkout' => $countPiutangCheckout,
+                'total_semua_piutang' => $totalSemuaPiutang,
+                'jumlah_semua_piutang' => count($piutangRows),
+            ],
+            'keuangan_harian' => $keuanganHarianRows,
+            'pembayaran_terbaru' => $pembayaranRows,
+            'piutang_checkout' => $piutangRows,
+            'invoices' => $invoiceRows,
         ],
         'kpi' => [
             'total_pendapatan' => $totalPendapatan,

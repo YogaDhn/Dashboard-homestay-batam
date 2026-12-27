@@ -47,7 +47,7 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                     <?php echo $isBookingErp ? 'aria-current="page"' : ''; ?>
                     class="nav-pill <?php echo $isBookingErp ? 'nav-pill-active' : ''; ?>">
                     <i data-lucide="calendar-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-                    <span class="truncate">Booking Kamar (CRUD)</span>
+                    <span class="truncate">Booking Kamar</span>
                 </a>
             </nav>
         </div>
@@ -83,6 +83,10 @@ $authInitials = htmlspecialchars($initials !== '' ? $initials : 'HB', ENT_QUOTES
                     <a href="index.php?tab=overview" class="nav-pill">
                         <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
                         <span class="truncate">Overview</span>
+                    </a>
+                    <a href="index.php?tab=keuangan" class="nav-pill">
+                        <i data-lucide="wallet" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                        <span class="truncate">Keuangan, Invoice &amp; Piutang</span>
                     </a>
                     <a href="index.php?tab=pendapatan" class="nav-pill">
                         <i data-lucide="trending-up" class="w-4 h-4 shrink-0" aria-hidden="true"></i>

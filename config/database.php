@@ -26,6 +26,12 @@ const ALLOWED_BI_VIEWS = [
     'v_bi_pendapatan_per_tipe_kamar',
     'v_bi_reservasi_kamar',
     'v_bi_reservasi_per_status',
+    'v_revisi_aktivitas_harian',
+    'v_revisi_keuangan_harian',
+    'v_revisi_piutang_checkout',
+    'v_revisi_invoice_detail',
+    'v_revisi_smart_alert',
+    'v_stok_menipis',
 ];
 
 /**

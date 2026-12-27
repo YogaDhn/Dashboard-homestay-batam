@@ -23,6 +23,7 @@
         selectedFormRoomIds: [],
         editingId: null,
         deleteTargetId: null,
+        closeInvoiceTotal: 0,
         lastFocusedEl: null,
     };
 
@@ -636,7 +637,7 @@
             .map((b) => {
                 const badgeCls = STAGE_BADGES[b.erp_stage] || 'bg-[#F1F5F9] text-[#334155]';
                 const invNote = b.invoice_status
-                    ? `<div class="text-[11px] text-[#475569] mt-0.5">Inv: ${escapeHtml(b.invoice_status)} (${escapeHtml(b.invoice_status_bayar)})</div>`
+                    ? `<div class="text-[11px] text-[#475569] mt-0.5">Inv: ${escapeHtml(b.invoice_status)} (${escapeHtml(b.invoice_status_bayar)})${Number(b.sisa_tagihan) > 0 ? ` - Sisa ${formatRupiah(b.sisa_tagihan)}` : ''}</div>`
                     : '';
                 return `
                     <tr class="hover:bg-[#F8FAFC]">
@@ -993,13 +994,25 @@
         }
     }
 
+    function sanitizeNominalDigits(rawValue) {
+        return String(rawValue ?? '').replace(/\D+/g, '');
+    }
+
     function openCloseInvoiceModal(booking, triggerEl) {
         state.lastFocusedEl = triggerEl || document.activeElement;
+        state.closeInvoiceTotal = Math.round(Number(booking.total_tagihan) || 0);
+        const dibayarInput = document.getElementById('close-inv-dibayar');
+        const errBox = document.getElementById('close-inv-error');
+        if (errBox) errBox.classList.add('hidden');
         document.getElementById('close-inv-res-id').value = String(booking.reservation_id);
-        document.getElementById('close-inv-total').textContent = formatRupiah(booking.total_tagihan);
-        document.getElementById('close-inv-dibayar').value = String(Math.round(booking.total_tagihan));
+        document.getElementById('close-inv-total').textContent = formatRupiah(state.closeInvoiceTotal);
+        dibayarInput.value = sanitizeNominalDigits(state.closeInvoiceTotal);
+        const tglEl = document.getElementById('close-inv-tanggal');
+        if (tglEl) tglEl.value = new Date().toISOString().slice(0, 10);
+        const metEl = document.getElementById('close-inv-metode');
+        if (metEl) metEl.value = 'Tunai';
         document.getElementById('close-invoice-modal').classList.remove('hidden');
-        document.getElementById('close-inv-dibayar').focus();
+        dibayarInput.focus();
     }
 
     function closeCloseInvoiceModal() {
@@ -1364,12 +1377,67 @@
         document.getElementById('btn-cancel-form-modal').addEventListener('click', closeBookingFormModal);
 
         // Close invoice modal listeners
+        const closeInvDibayarInput = document.getElementById('close-inv-dibayar');
+        if (closeInvDibayarInput) {
+            closeInvDibayarInput.addEventListener('input', () => {
+                const cleaned = sanitizeNominalDigits(closeInvDibayarInput.value);
+                if (closeInvDibayarInput.value !== cleaned) {
+                    closeInvDibayarInput.value = cleaned;
+                }
+            });
+        }
+        const btnCloseInvFull = document.getElementById('btn-close-inv-full');
+        if (btnCloseInvFull) {
+            btnCloseInvFull.addEventListener('click', () => {
+                if (closeInvDibayarInput) {
+                    closeInvDibayarInput.value = sanitizeNominalDigits(state.closeInvoiceTotal);
+                    const errBox = document.getElementById('close-inv-error');
+                    if (errBox) errBox.classList.add('hidden');
+                    closeInvDibayarInput.focus();
+                }
+            });
+        }
         document.getElementById('close-invoice-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const errBox = document.getElementById('close-inv-error');
+            if (errBox) errBox.classList.add('hidden');
+
+            const cleanStr = sanitizeNominalDigits(closeInvDibayarInput ? closeInvDibayarInput.value : '');
+            if (closeInvDibayarInput) closeInvDibayarInput.value = cleanStr;
+
+            if (cleanStr === '') {
+                if (errBox) {
+                    errBox.textContent = 'Nominal pembayaran wajib diisi (isi 0 jika belum dibayar).';
+                    errBox.classList.remove('hidden');
+                }
+                if (closeInvDibayarInput) closeInvDibayarInput.focus();
+                return;
+            }
+
+            const dibayar = Number(cleanStr);
+            if (!Number.isFinite(dibayar) || dibayar < 0) {
+                if (errBox) {
+                    errBox.textContent = 'Nominal pembayaran tidak valid.';
+                    errBox.classList.remove('hidden');
+                }
+                if (closeInvDibayarInput) closeInvDibayarInput.focus();
+                return;
+            }
+
+            if (state.closeInvoiceTotal > 0 && dibayar > state.closeInvoiceTotal) {
+                if (errBox) {
+                    errBox.textContent = `Nominal pembayaran (${formatRupiah(dibayar)}) melebihi total tagihan (${formatRupiah(state.closeInvoiceTotal)}).`;
+                    errBox.classList.remove('hidden');
+                }
+                if (closeInvDibayarInput) closeInvDibayarInput.focus();
+                return;
+            }
+
             const id = Number(document.getElementById('close-inv-res-id').value);
-            const dibayar = Number(document.getElementById('close-inv-dibayar').value);
+            const tanggal_bayar = document.getElementById('close-inv-tanggal')?.value || '';
+            const metode_bayar = document.getElementById('close-inv-metode')?.value || 'Tunai';
             closeCloseInvoiceModal();
-            await runTransition(id, 'Closed', { dibayar });
+            await runTransition(id, 'Closed', { dibayar, tanggal_bayar, metode_bayar });
         });
         document.getElementById('btn-close-inv-x').addEventListener('click', closeCloseInvoiceModal);
         document.getElementById('btn-close-inv-cancel').addEventListener('click', closeCloseInvoiceModal);

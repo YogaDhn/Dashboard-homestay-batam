@@ -9,13 +9,15 @@ $authUser = requireApiLogin();
 date_default_timezone_set('Asia/Jakarta');
 
 $dataset = isset($_GET['dataset']) ? trim((string) $_GET['dataset']) : 'reservasi';
+$periodeFilter = isset($_GET['periode']) ? trim((string) $_GET['periode']) : 'all';
 $tahunFilter = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : null;
 $bulanFilter = isset($_GET['bulan']) && $_GET['bulan'] !== '' ? (int) $_GET['bulan'] : null;
 $tipeKamarFilter = isset($_GET['tipe_kamar']) ? trim((string) $_GET['tipe_kamar']) : '';
 $statusFilter = isset($_GET['status']) ? trim((string) $_GET['status']) : '';
 $searchFilter = isset($_GET['search']) ? trim((string) $_GET['search']) : '';
 
-$allowedDatasets = ['reservasi', 'pembelian', 'amenities', 'ringkasan'];
+$todayDate = date('Y-m-d');
+$allowedDatasets = ['reservasi', 'pembelian', 'amenities', 'ringkasan', 'keuangan_harian'];
 if (!in_array($dataset, $allowedDatasets, true)) {
     $dataset = 'reservasi';
 }
@@ -29,13 +31,18 @@ try {
     if ($dataset === 'reservasi') {
         $where = [];
         $params = [];
-        if ($tahunFilter !== null) {
-            $where[] = 'YEAR(check_in) = :tahun';
-            $params[':tahun'] = $tahunFilter;
-        }
-        if ($bulanFilter !== null) {
-            $where[] = 'MONTH(check_in) = :bulan';
-            $params[':bulan'] = $bulanFilter;
+        if ($periodeFilter === 'today') {
+            $where[] = 'check_in = :today_res';
+            $params[':today_res'] = $todayDate;
+        } else {
+            if ($tahunFilter !== null) {
+                $where[] = 'YEAR(check_in) = :tahun';
+                $params[':tahun'] = $tahunFilter;
+            }
+            if ($bulanFilter !== null) {
+                $where[] = 'MONTH(check_in) = :bulan';
+                $params[':bulan'] = $bulanFilter;
+            }
         }
         if ($tipeKamarFilter !== '') {
             $where[] = 'tipe_kamar = :tipe_kamar';
@@ -133,6 +140,35 @@ try {
         $headers = [
             'ID Tipe Kamar', 'Tipe Kamar', 'ID Material', 'Nama Material',
             'Satuan', 'Kebutuhan per Kamar per Malam',
+        ];
+    } elseif ($dataset === 'keuangan_harian') {
+        $where = [];
+        $params = [];
+        if ($periodeFilter === 'today') {
+            $where[] = 'tanggal = :today_kh';
+            $params[':today_kh'] = $todayDate;
+        } else {
+            if ($tahunFilter !== null) {
+                $where[] = 'tahun = :tahun';
+                $params[':tahun'] = $tahunFilter;
+            }
+            if ($bulanFilter !== null) {
+                $where[] = 'bulan = :bulan';
+                $params[':bulan'] = $bulanFilter;
+            }
+        }
+        $sql = 'SELECT tanggal, jumlah_transaksi_masuk, pemasukan_harian, jumlah_po_harian, pengeluaran_po_harian, selisih_kas_harian FROM v_revisi_keuangan_harian';
+        if ($where !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY tanggal DESC';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+
+        $headers = [
+            'Tanggal', 'Transaksi Masuk', 'Pemasukan Harian (Rp)',
+            'Jumlah PO', 'Pengeluaran PO Harian (Rp)', 'Selisih Kas Harian (Rp)',
         ];
     } else {
         // Ringkasan eksekutif bulanan dari v_bi_pendapatan_per_tahun_bulan

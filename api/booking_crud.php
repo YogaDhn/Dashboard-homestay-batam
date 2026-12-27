@@ -400,6 +400,7 @@ function fetchSingleReservationSummary(PDO $pdo, int $reservationId): ?array
     $row['total_kamar'] = $totalKamar;
     $row['total_folio'] = $totalFolio;
     $row['total_tagihan'] = $totalKamar + $totalFolio;
+    $row['sisa_tagihan'] = max(0.0, ($row['invoice_total'] !== null ? (float) $row['invoice_total'] : $row['total_tagihan']) - (float) ($row['invoice_dibayar'] ?? 0));
     $row['can_edit'] = in_array($erpStage, ['Draft', 'Confirmed'], true);
     $row['can_delete'] = in_array($erpStage, ['Draft', 'Cancelled'], true);
 
@@ -877,32 +878,78 @@ try {
             $msg = "Check-Out Reservasi #$reservationId selesai. Draft Invoice dibuat dan status kamar menjadi Kotor.";
         } elseif ($targetStage === 'Closed') {
             $totalInvoice = (float) $current['total_tagihan'];
-            $paymentAmount = isset($input['dibayar']) && $input['dibayar'] !== '' ? (float) $input['dibayar'] : $totalInvoice;
+            if (isset($input['dibayar']) && $input['dibayar'] !== '') {
+                $rawDibayar = $input['dibayar'];
+                if (is_string($rawDibayar)) {
+                    $cleanDibayar = preg_replace('/\D+/', '', $rawDibayar);
+                    if ($cleanDibayar === null || $cleanDibayar === '') {
+                        throw new InvalidArgumentException('Nominal pembayaran tidak valid.');
+                    }
+                    $paymentAmount = (float) $cleanDibayar;
+                } else {
+                    $paymentAmount = (float) $rawDibayar;
+                }
+            } else {
+                $paymentAmount = $totalInvoice;
+            }
             if ($paymentAmount < 0) {
-                $paymentAmount = 0.0;
+                throw new InvalidArgumentException('Nominal pembayaran tidak boleh kurang dari Rp 0.');
             }
             if ($paymentAmount > $totalInvoice) {
-                $paymentAmount = $totalInvoice;
+                throw new InvalidArgumentException(sprintf(
+                    'Nominal pembayaran (Rp %s) melebihi total tagihan (Rp %s).',
+                    number_format($paymentAmount, 0, ',', '.'),
+                    number_format($totalInvoice, 0, ',', '.')
+                ));
             }
             $statusBayar = $paymentAmount >= $totalInvoice ? 'Lunas' : ($paymentAmount > 0 ? 'Sebagian' : 'Belum Lunas');
 
-            $stmtInvCheck = $pdo->prepare('SELECT invoice_id FROM invoices WHERE reservation_id = ? LIMIT 1');
-            $stmtInvCheck->execute([$reservationId]);
-            $invId = $stmtInvCheck->fetchColumn();
+            $tanggalBayar = trim((string) ($input['tanggal_bayar'] ?? date('Y-m-d')));
+            $dtPay = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalBayar);
+            if (!$dtPay || $dtPay->format('Y-m-d') !== $tanggalBayar) {
+                $tanggalBayar = date('Y-m-d');
+            }
+            $metodeBayar = trim((string) ($input['metode_bayar'] ?? 'Tunai'));
+            if (!in_array($metodeBayar, ['Tunai', 'Transfer Bank', 'QRIS', 'Kartu Debit/Kredit'], true)) {
+                $metodeBayar = 'Tunai';
+            }
 
-            if ($invId) {
+            $stmtInvCheck = $pdo->prepare('SELECT invoice_id, dibayar FROM invoices WHERE reservation_id = ? LIMIT 1 FOR UPDATE');
+            $stmtInvCheck->execute([$reservationId]);
+            $existingInvRow = $stmtInvCheck->fetch();
+            $prevDibayar = $existingInvRow ? (float) $existingInvRow['dibayar'] : 0.0;
+            $invId = $existingInvRow ? (int) $existingInvRow['invoice_id'] : 0;
+
+            if ($invId > 0) {
                 $stmtUpdInv = $pdo->prepare("
                     UPDATE invoices
                     SET total = ?, dibayar = ?, status = 'Posted', status_bayar = ?
                     WHERE invoice_id = ?
                 ");
-                $stmtUpdInv->execute([$totalInvoice, $paymentAmount, $statusBayar, (int) $invId]);
+                $stmtUpdInv->execute([$totalInvoice, $paymentAmount, $statusBayar, $invId]);
             } else {
                 $stmtInsInv = $pdo->prepare("
                     INSERT INTO invoices (reservation_id, total, dibayar, status, status_bayar)
                     VALUES (?, ?, ?, 'Posted', ?)
                 ");
                 $stmtInsInv->execute([$reservationId, $totalInvoice, $paymentAmount, $statusBayar]);
+                $invId = (int) $pdo->lastInsertId();
+            }
+
+            $deltaBayar = $paymentAmount - $prevDibayar;
+            if ($deltaBayar > 0.0 && $invId > 0) {
+                $stmtPayIns = $pdo->prepare('
+                    INSERT INTO invoice_payments (invoice_id, reservation_id, tanggal_bayar, jumlah_bayar, metode_bayar, keterangan)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ');
+                $stmtPayIns->execute([
+                    $invId,
+                    $reservationId,
+                    $tanggalBayar,
+                    $deltaBayar,
+                    $metodeBayar,
+                    sprintf('Pembayaran Post & Close Invoice #%d', $invId),
+                ]);
             }
 
             $pdo->commit();
